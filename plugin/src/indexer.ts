@@ -273,7 +273,7 @@ export class Indexer {
 		const failed = read.filter((r) => r === null).length;
 		if (failed) console.error(`[ff10k] ${failed} of ${files.length} files could not be read`);
 		const rows = read.filter(
-			(r, i): r is NoteRow => r !== null && files[i].path === r.path && files[i].stat.mtime / 1000 === r.mtime && files[i].stat.size === r.size && !this.timers.has(r.path) && (!isDocument(r.path) || (this.documents?.enabled && this.documents.key === r.extractionKey && !!this.app.vault.getFileByPath(r.path))),
+			(r, i): r is NoteRow => r !== null && files[i].path === r.path && files[i].stat.mtime / 1000 === r.mtime && files[i].stat.size === r.size && !this.timers.has(r.path) && (!isDocument(r.path) || (this.documents?.enabled === true && this.documents.key === r.extractionKey && !!this.app.vault.getFileByPath(r.path))),
 		);
 		if (!rows.length) return;
 		this.engine.upsert(rows.map((r) => ({ path: r.path, mtime: r.mtime, text: r.text })));
