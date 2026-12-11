@@ -36,6 +36,7 @@ export interface Keymap {
 	nextMatch: string;
 	prevMatch: string;
 	toggleMatchesOnly: string;
+	symbols: string;
 }
 
 export const DEFAULT_KEYMAP: Keymap = {
@@ -70,9 +71,22 @@ export const DEFAULT_KEYMAP: Keymap = {
 	nextMatch: 'Alt+N',
 	prevMatch: 'Alt+Shift+N | Alt+P',
 	toggleMatchesOnly: 'Ctrl+M',
+	symbols: 'Alt+O',
 };
 
 export interface FastFindSettings {
+	chineseWordSplit: boolean;
+	documentSearch: boolean;
+	documentPython: string;
+	documentHelper: string;
+	documentBackend: string;
+	documentOcr: string;
+	documentLanguage: string;
+	documentTimeout: number;
+	documentConcurrency: number;
+	documentThreads: number;
+	documentMaxMB: number;
+	documentCacheOnly: boolean;
 	ignoredGlobs: string[];
 	downrankedFolders: string[];
 	downrankFactor: number;
@@ -131,6 +145,18 @@ export const DEFAULT_WEIGHTS: Weights = {
 };
 
 export const DEFAULT_SETTINGS: FastFindSettings = {
+	chineseWordSplit: true,
+	documentSearch: false,
+	documentPython: "python",
+	documentHelper: "",
+	documentBackend: "kreuzberg",
+	documentOcr: "auto",
+	documentLanguage: "zh",
+	documentTimeout: 180,
+	documentConcurrency: 2,
+	documentThreads: 2,
+	documentMaxMB: 200,
+	documentCacheOnly: false,
 	ignoredGlobs: [],
 	downrankedFolders: [],
 	downrankFactor: 0.3,
@@ -215,6 +241,12 @@ export function mergeSettings(saved: unknown): FastFindSettings {
 	for (const k of Object.keys(DEFAULT_WEIGHTS) as (keyof Weights)[]) {
 		s.weights[k] = clamp(s.weights[k], 0, 150, DEFAULT_WEIGHTS[k], true);
 	}
+	s.documentBackend = oneOf(s.documentBackend, ["kreuzberg", "docling"], d.documentBackend);
+	s.documentOcr = oneOf(s.documentOcr, ["auto", "off", "force"], d.documentOcr);
+	s.documentTimeout = clamp(s.documentTimeout, 10, 1800, d.documentTimeout, true);
+	s.documentConcurrency = clamp(s.documentConcurrency, 1, 4, d.documentConcurrency, true);
+	s.documentThreads = clamp(s.documentThreads, 1, 8, d.documentThreads, true);
+	s.documentMaxMB = clamp(s.documentMaxMB, 1, 2048, d.documentMaxMB, true);
 	s.fuzzy = oneOf(s.fuzzy, FUZZY_VALUES, d.fuzzy);
 	s.fuzzyMinScore = clamp(s.fuzzyMinScore, 0.5, 0.9, d.fuzzyMinScore);
 	s.partial = oneOf(s.partial, PARTIAL_VALUES, d.partial);
@@ -278,6 +310,7 @@ export function parseDictionaryLines(text: string): string[] {
  * only when language expansion is active (Ctrl+L in the search, or the setting at startup). */
 export function settingsToEngineConfig(s: FastFindSettings, extraSynonyms: readonly string[] = [], languagesActive = false): EngineConfig {
 	return {
+		chineseWordSplit: s.chineseWordSplit,
 		weights: { ...s.weights },
 		fuzzy: { enabled: s.fuzzy !== 'off', loose: s.fuzzy === 'loose', minQuality: s.fuzzyMinScore },
 		partial: s.partial,

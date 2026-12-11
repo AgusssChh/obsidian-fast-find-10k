@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::normalize::{is_whitespace_like, normalize};
-use crate::tokenize::tokenize_query_term;
+use crate::tokenize::{is_han, tokenize, tokenize_query_term};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -35,6 +35,10 @@ pub enum FileKind {
     Base,
     Canvas,
     Drawing,
+    Pdf,
+    Image,
+    Office,
+    Other,
 }
 
 impl FileKind {
@@ -46,6 +50,10 @@ impl FileKind {
             "base" | "bases" => Some(FileKind::Base),
             "canvas" | "canvases" => Some(FileKind::Canvas),
             "drawing" | "drawings" | "excalidraw" => Some(FileKind::Drawing),
+            "pdf" => Some(FileKind::Pdf),
+            "image" | "images" => Some(FileKind::Image),
+            "office" => Some(FileKind::Office),
+            "other" => Some(FileKind::Other),
             _ => None,
         }
     }
@@ -59,6 +67,14 @@ impl FileKind {
             FileKind::Canvas
         } else if p.ends_with(".excalidraw") || p.ends_with(".excalidraw.md") {
             FileKind::Drawing
+        } else if p.ends_with(".pdf") {
+            FileKind::Pdf
+        } else if [".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff", ".bmp", ".gif"].iter().any(|ext| p.ends_with(*ext)) {
+            FileKind::Image
+        } else if [".docx", ".pptx", ".xlsx"].iter().any(|ext| p.ends_with(*ext)) {
+            FileKind::Office
+        } else if [".epub", ".html", ".htm", ".txt", ".csv", ".tsv"].iter().any(|ext| p.ends_with(*ext)) {
+            FileKind::Other
         } else {
             FileKind::Note
         }
@@ -90,8 +106,10 @@ impl Query {
             }
             if let Some(after) = rest.strip_prefix('"') {
                 if let Some(end) = after.find('"') {
-                    let phrase: Vec<String> =
-                        after[..end].split(is_whitespace_like).filter_map(compound).collect();
+                    let phrase: Vec<String> = after[..end].split(is_whitespace_like).flat_map(|word| {
+                        if word.chars().any(is_han) { tokenize(word).into_iter().map(|t| t.text).collect::<Vec<_>>() }
+                        else { compound(word).into_iter().collect() }
+                    }).collect();
                     if !phrase.is_empty() {
                         q.phrases.push(phrase);
                     }
@@ -107,7 +125,7 @@ impl Query {
             rest = tail;
             q.push_word(word);
         }
-        q.normalized = q.terms.iter().map(|t| t.norm.as_str()).collect::<Vec<_>>().join(" ");
+        q.refresh_normalized();
         q
     }
 
@@ -138,6 +156,19 @@ impl Query {
             if !n.is_empty() {
                 self.paths.push(n);
             }
+        } else if word.chars().any(is_han) {
+            // Split script runs, preserving contiguous Han queries as positional phrases.
+            let mut start = 0;
+            let mut previous = None;
+            for (i, ch) in word.char_indices() {
+                let han = is_han(ch);
+                if previous.is_some_and(|p| p != han) {
+                    self.push_script_run(&word[start..i], previous.unwrap());
+                    start = i;
+                }
+                previous = Some(han);
+            }
+            self.push_script_run(&word[start..], previous.unwrap_or(false));
         } else {
             let parts = tokenize_query_term(word);
             if !parts.is_empty() {
@@ -151,13 +182,35 @@ impl Query {
         }
     }
 
+    fn push_script_run(&mut self, raw: &str, han: bool) {
+        if han && raw.chars().count() > 1 {
+            self.phrases.push(raw.chars().map(|c| normalize(&c.to_string())).collect());
+        } else {
+            let parts = tokenize_query_term(raw);
+            if !parts.is_empty() {
+                self.terms.push(Term { raw: raw.to_string(), norm: normalize(raw), parts, has_upper: raw.chars().any(char::is_uppercase) });
+            }
+        }
+    }
+
+    fn refresh_normalized(&mut self) {
+        let mut terms: Vec<String> = self.terms.iter().map(|t| t.norm.clone()).collect();
+        terms.extend(self.phrases.iter().filter(|p| p.iter().any(|w| w.chars().any(is_han))).map(|p| p.join("")));
+        self.normalized = terms.join(" ");
+    }
+
     /// Appends an already-normalized word as a plain term.
     fn push_norm_word(&mut self, word: &str) {
+        if word.chars().all(is_han) && !word.is_empty() {
+            self.push_script_run(word, true);
+            self.refresh_normalized();
+            return;
+        }
         let parts = tokenize_query_term(word);
         if !parts.is_empty() {
             self.terms.push(Term { raw: word.to_string(), norm: normalize(word), parts, has_upper: false });
         }
-        self.normalized = self.terms.iter().map(|t| t.norm.as_str()).collect::<Vec<_>>().join(" ");
+        self.refresh_normalized();
     }
 
     /// A copy with every tag for which `is_tag` is false searched as a word instead (`#115` in
@@ -249,6 +302,16 @@ mod tests {
         assert_eq!(q.normalized, "");
         assert!(q.has_filters());
         assert!(!q.is_empty());
+    }
+
+    #[test]
+    fn chinese_phrase_and_mixed_query() {
+        let q = Query::parse("AI中文搜索 type:pdf");
+        assert_eq!(q.terms[0].norm, "ai");
+        assert_eq!(q.phrases, vec![vec!["中", "文", "搜", "索"]]);
+        assert_eq!(q.types, vec![FileKind::Pdf]);
+        assert_eq!(Query::parse("中文").normalized, "中文");
+        assert_eq!(Query::parse("\"中文\"").phrases, Query::parse("中文").phrases);
     }
 
     #[test]

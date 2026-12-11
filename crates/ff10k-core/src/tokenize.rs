@@ -15,6 +15,12 @@ pub struct Token {
 /// Characters that join a compound word: `data-engineering`, `foo_bar`, `jasper.ai`, `3.5`.
 const JOINERS: [char; 3] = ['-', '_', '.'];
 
+/// Han characters are independent positional search tokens. This works without a dictionary,
+/// including proper names, traditional characters and mixed Latin/Han text.
+pub(crate) fn is_han(c: char) -> bool {
+    matches!(c as u32, 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF | 0x20000..=0x2FA1F | 0x30000..=0x323AF)
+}
+
 fn is_word_char(c: char) -> bool {
     if c.is_ascii() {
         return c.is_ascii_alphanumeric() || JOINERS.contains(&c);
@@ -41,7 +47,10 @@ fn words(raw: &str, out: &mut Vec<(usize, usize)>) {
         }
     };
     for (i, c) in raw.char_indices() {
-        if is_word_char(c) {
+        if is_han(c) {
+            if let Some(s) = start.take() { push(s, i); }
+            push(i, i + c.len_utf8());
+        } else if is_word_char(c) {
             start.get_or_insert(i);
         } else if let Some(s) = start.take() {
             push(s, i);
@@ -164,6 +173,17 @@ mod tests {
 
     fn texts(raw: &str) -> Vec<String> {
         tokenize(raw).into_iter().map(|t| t.text).collect()
+    }
+
+    #[test]
+    fn han_positions_and_byte_offsets() {
+        let text = "AI中文搜索Rust";
+        let t = tokenize(text);
+        assert_eq!(t.iter().map(|t| t.text.as_str()).collect::<Vec<_>>(), ["ai", "中", "文", "搜", "索", "rust"]);
+        for (i, token) in t.iter().enumerate() {
+            assert_eq!(token.pos, i as u32);
+            assert_eq!(normalize(&text[token.byte_start as usize..token.byte_end as usize]), token.text);
+        }
     }
 
     #[test]

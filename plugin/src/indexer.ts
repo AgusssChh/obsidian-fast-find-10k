@@ -7,6 +7,8 @@ import type { EngineClient } from './engine-client';
 import type { DocInput } from './protocol';
 import { debugLog } from './debug';
 import type { FastFindSettings } from './settings';
+import type { DocumentExtractor } from './documents';
+import { isDocument } from './document-formats';
 
 export interface IndexStatus {
 	/** Docs in the engine (from its latest `upserted` reply). */
@@ -16,6 +18,8 @@ export interface IndexStatus {
 	done: boolean;
 	/** Duration of the last full run, once `done`. */
 	elapsedMs?: number;
+	notesReady?: boolean;
+	documents?: { total: number; processed: number; failed: number };
 }
 
 const STREAM_BATCH = 500;
@@ -71,12 +75,15 @@ export class Indexer {
 	private readonly inEngine = new Set<string>();
 	private run: Promise<void> = Promise.resolve();
 	private disposed = false;
+	private attachmentGeneration = 0;
+	readonly documentFailures = new Map<string, string>();
 
 	constructor(
 		private readonly app: App,
 		private readonly engine: EngineClient,
 		private readonly cache: NoteCache,
 		settings: Pick<FastFindSettings, 'ignoredGlobs'>,
+		private readonly documents?: DocumentExtractor,
 	) {
 		this.globs = settings.ignoredGlobs.map(globToRegExp);
 	}
@@ -88,6 +95,9 @@ export class Indexer {
 
 	isExcluded(path: string): boolean {
 		const mc = this.app.metadataCache as unknown as MetadataCacheWithIgnore;
+		if (this.documents?.enabled && isDocument(path)) {
+			return path.startsWith('.') || path.includes('/.') || mc.isUserIgnored(path) || this.globs.some((g) => g.test(path));
+		}
 		return isExcludedPath(path, (p) => mc.isUserIgnored(p), this.globs);
 	}
 
@@ -104,6 +114,8 @@ export class Indexer {
 
 	/** Drops the note cache and re-reads every file. */
 	rebuild(): Promise<void> {
+		this.attachmentGeneration++;
+		this.documents?.cancelPending();
 		return this.enqueue(async () => {
 			try {
 				await this.cache.clear();
@@ -112,6 +124,8 @@ export class Indexer {
 			}
 			this.engine.clear();
 			this.inEngine.clear();
+			this.documentFailures.clear();
+			this.documents?.clearFailures();
 			await this.fullRun(true);
 		});
 	}
@@ -125,7 +139,7 @@ export class Indexer {
 	/** Vault event handlers; the caller registers the returned refs (plugin.registerEvent). */
 	handleEvents(): EventRef[] {
 		const vault = this.app.vault;
-		const isNote = (f: TAbstractFile): f is TFile => f instanceof TFile && isIndexedExtension(f.extension);
+		const isNote = (f: TAbstractFile): f is TFile => f instanceof TFile && (isIndexedExtension(f.extension) || (!!this.documents?.enabled && isDocument(f.path)));
 		return [
 			vault.on('create', (f) => isNote(f) && this.schedule(f.path, 'upsert')),
 			vault.on('modify', (f) => isNote(f) && this.schedule(f.path, 'upsert')),
@@ -149,7 +163,7 @@ export class Indexer {
 		this.setStatus({ indexed: this.status.indexed, total: 0, done: false });
 		this.engine.onProgress((_count, total) => this.setStatus({ ...this.status, indexed: total }));
 		try {
-			await this.indexVault(fromScratch, t0);
+			await this.indexVault(fromScratch, t0, this.attachmentGeneration);
 		} catch (e) {
 			console.error('[ff10k] indexing failed', e);
 		} finally {
@@ -159,21 +173,26 @@ export class Indexer {
 		}
 	}
 
-	private async indexVault(fromScratch: boolean, t0: number): Promise<void> {
+	private async indexVault(fromScratch: boolean, t0: number, generation: number): Promise<void> {
 
 		// 1. Cache → engine; searchable as soon as the first batch lands.
-		const meta = new Map<string, { mtime: number; size: number }>();
+		const meta = new Map<string, { mtime: number; size: number; extractionKey?: string }>();
 		if (!fromScratch) {
 			await this.cache.streamAll(STREAM_BATCH, (rows) => {
 				if (this.disposed) return;
 				const docs: DocInput[] = [];
 				for (const r of rows) {
-					meta.set(r.path, { mtime: r.mtime, size: r.size });
+					meta.set(r.path, { mtime: r.mtime, size: r.size, extractionKey: r.extractionKey });
+					if (isDocument(r.path) && r.extractionKey !== this.documents?.key) continue;
 					if (this.isExcluded(r.path)) continue;
+					if (r.extractionFailed) this.documentFailures.set(r.path, r.extractionError ?? 'Previous extraction failed');
 					docs.push({ path: r.path, mtime: r.mtime, text: r.text });
 					this.inEngine.add(r.path);
 				}
-				if (docs.length) this.engine.upsert(docs);
+				// Bound message size for cached attachments; preserve the original batch for notes.
+				const notes = docs.filter(d => !isDocument(d.path));
+				if (notes.length) this.engine.upsert(notes);
+				for (const d of docs) if (isDocument(d.path)) this.engine.upsert([d]);
 			});
 		}
 		const fromCache = this.inEngine.size;
@@ -181,55 +200,88 @@ export class Indexer {
 		// 2. Diff against the vault (the file list is complete once the layout is ready).
 		await new Promise<void>((resolve) => this.app.workspace.onLayoutReady(resolve));
 		if (this.disposed) return;
-		const files = this.app.vault.getFiles().filter((f) => isIndexedExtension(f.extension) && !this.isExcluded(f.path));
+		const files = this.app.vault.getFiles().filter((f) => (isIndexedExtension(f.extension) || (!!this.documents?.enabled && isDocument(f.path))) && !this.isExcluded(f.path));
 		this.setStatus({ ...this.status, total: files.length });
 		const present = new Set(files.map((f) => f.path));
 		const gone = [...meta.keys()].filter((p) => !present.has(p) || this.isExcluded(p));
 		if (gone.length) {
 			this.engine.remove(gone.filter((p) => this.inEngine.delete(p)));
 			await this.cache.delete(gone);
+			for (const p of gone) this.documentFailures.delete(p);
 		}
 		const changed = files.filter((f) => {
 			const m = meta.get(f.path);
-			return !m || m.mtime !== f.stat.mtime / 1000 || m.size !== f.stat.size;
+			return !m || m.mtime !== f.stat.mtime / 1000 || m.size !== f.stat.size || (isDocument(f.path) && m.extractionKey !== this.documents?.key);
 		});
-		for (let i = 0; i < changed.length && !this.disposed; i += READ_BATCH) {
-			await this.indexFiles(changed.slice(i, i + READ_BATCH));
+		const notes = changed.filter((f) => !isDocument(f.path));
+		const attachments = changed.filter((f) => isDocument(f.path));
+		for (let i = 0; i < notes.length && !this.disposed; i += READ_BATCH) {
+			await this.indexFiles(notes.slice(i, i + READ_BATCH));
+		}
+		// Markdown becomes usable before OCR finishes; separate status avoids re-running every
+		// query on every attachment upsert. Each batch yields before posting the next.
+		const documentTotal = files.filter(f => isDocument(f.path)).length;
+		if (documentTotal && !this.disposed && generation === this.attachmentGeneration) {
+			let processed = documentTotal - attachments.length;
+			this.setStatus({ ...this.status, indexed: await this.engine.stats(), notesReady: true, documents: { total: documentTotal, processed, failed: this.documentFailures.size } });
+			const batch = this.documents?.concurrency ?? 2;
+			for (let i = 0; i < attachments.length && !this.disposed && generation === this.attachmentGeneration; i += batch) {
+				const slice = attachments.slice(i, i + batch);
+				await this.indexFiles(slice, generation);
+				if (generation !== this.attachmentGeneration || this.disposed) break;
+				processed += slice.length;
+				this.setStatus({ ...this.status, documents: { total: documentTotal, processed, failed: this.documentFailures.size } });
+			}
 		}
 		if (this.disposed) return;
 
 		// 3. Done once the worker has processed everything sent so far.
 		const docs = await this.engine.stats();
 		const elapsedMs = Math.round(performance.now() - t0);
-		this.setStatus({ indexed: docs, total: files.length, done: true, elapsedMs });
+		this.setStatus({ ...this.status, indexed: docs, total: files.length, done: true, elapsedMs });
 		debugLog(`indexed ${docs} docs in ${elapsedMs} ms (warm: ${fromCache} from cache, ${changed.length} re-read)`);
 	}
 
 	/** Reads the files, sends them to the engine and stores them in the cache.
 	 * Unreadable files are skipped; a row whose file changed during the read, or that has a
 	 * pending event, is dropped because a newer flush owns that path. */
-	private async indexFiles(files: TFile[]): Promise<void> {
+	private async indexFiles(files: TFile[], generation?: number): Promise<void> {
 		const read = await Promise.all(
 			files.map(async (f): Promise<NoteRow | null> => {
 				const mtime = f.stat.mtime / 1000;
 				const size = f.stat.size;
 				try {
+					const path = f.path;
+					if (isDocument(path) && this.documents) {
+						const extractionKey = this.documents.key;
+						try {
+							const text = await this.documents.read(f);
+							return { path, mtime, size, text, extractionKey };
+						} catch (e) {
+							console.warn('[ff10k] document extraction skipped', path, e);
+							return { path, mtime, size, text: '', extractionKey, extractionFailed: true, extractionError: String(e).slice(0, 2000) };
+						}
+					}
 					const text = await this.app.vault.cachedRead(f);
-					return { path: f.path, mtime, size, text };
+					return { path, mtime, size, text };
 				} catch {
 					return null;
 				}
 			}),
 		);
-		if (this.disposed) return;
+		if (this.disposed || (generation !== undefined && generation !== this.attachmentGeneration)) return;
 		const failed = read.filter((r) => r === null).length;
 		if (failed) console.error(`[ff10k] ${failed} of ${files.length} files could not be read`);
 		const rows = read.filter(
-			(r, i): r is NoteRow => r !== null && files[i].stat.mtime / 1000 === r.mtime && !this.timers.has(r.path),
+			(r, i): r is NoteRow => r !== null && files[i].path === r.path && files[i].stat.mtime / 1000 === r.mtime && files[i].stat.size === r.size && !this.timers.has(r.path) && (!isDocument(r.path) || (this.documents?.enabled && this.documents.key === r.extractionKey && !!this.app.vault.getFileByPath(r.path))),
 		);
 		if (!rows.length) return;
 		this.engine.upsert(rows.map((r) => ({ path: r.path, mtime: r.mtime, text: r.text })));
-		for (const r of rows) this.inEngine.add(r.path);
+		for (const r of rows) {
+			this.inEngine.add(r.path);
+			if (r.extractionFailed) this.documentFailures.set(r.path, r.extractionError ?? 'Extraction failed');
+			else this.documentFailures.delete(r.path);
+		}
 		try {
 			await this.cache.put(rows);
 		} catch (e) {
@@ -252,6 +304,7 @@ export class Indexer {
 		if (this.disposed) return;
 		if (kind === 'delete') {
 			this.inEngine.delete(path);
+			this.documentFailures.delete(path);
 			this.engine.remove([path]);
 			await this.cache.delete([path]);
 			return;
@@ -267,6 +320,12 @@ export class Indexer {
 		if (pending) {
 			window.clearTimeout(pending.timer);
 			this.timers.delete(oldPath);
+		}
+		if (isDocument(oldPath) || isDocument(newPath)) {
+			// Extraction may be in flight. Requeue using the new path and reuse the SHA cache.
+			if (oldIn) this.schedule(oldPath, 'delete');
+			if (newIn) this.schedule(newPath, 'upsert');
+			return;
 		}
 		if (oldIn && newIn) {
 			this.inEngine.delete(oldPath);

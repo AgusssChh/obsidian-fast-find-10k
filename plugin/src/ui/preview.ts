@@ -40,9 +40,13 @@ const TAG_BODY = /[\p{L}\p{N}_\-/]+/uy;
 export function queryTerms(input: string, optional: readonly string[] = []): string[] {
 	const out: string[] = [];
 	for (const raw of input.split(/\s+/)) {
-		if (!raw || raw.startsWith('-') || raw.startsWith('#') || raw.toLowerCase().startsWith('path:')) continue;
-		const t = foldTerm(raw.replace(/["']/g, ''));
-		if (t && !out.includes(t)) out.push(t);
+		if (!raw || raw.startsWith('-') || raw.startsWith('#') || (raw.toLowerCase().startsWith('path:') || raw.toLowerCase().startsWith('type:'))) continue;
+		const cleaned = raw.replace(/["']/g, '');
+		const pieces = /\p{Script=Han}/u.test(cleaned) ? (cleaned.match(/\p{Script=Han}+|[^\p{Script=Han}]+/gu) ?? []) : [cleaned];
+		for (const piece of pieces) {
+			const t = foldTerm(piece);
+			if (t && !out.includes(t)) out.push(t);
+		}
 	}
 	const skip = new Set(optional.map((w) => foldTerm(w.trim())).filter(Boolean));
 	const kept = out.filter((t) => !skip.has(t));
@@ -58,7 +62,7 @@ const WORD_CHAR = /[\p{L}\p{N}]/u;
  * is short; -1 when there is none. */
 function nextOccurrence(lower: string, term: string, from: number): number {
 	let at = lower.indexOf(term, from);
-	if (term.length > WHOLE_WORD_MAX) return at;
+	if (term.length > WHOLE_WORD_MAX || /\p{Script=Han}/u.test(term)) return at;
 	while (at >= 0) {
 		const before = at === 0 || !WORD_CHAR.test(lower[at - 1]);
 		const after = at + term.length >= lower.length || !WORD_CHAR.test(lower[at + term.length]);
@@ -99,7 +103,7 @@ export interface Budget {
  * `budget.marks`. Each term's next occurrence is cached, so a term absent from the line is
  * scanned once. */
 function markRanges(text: string, terms: string[], budget: Budget): [number, number][] {
-	const usable = terms.filter((t) => t.length >= MIN_TERM);
+	const usable = terms.filter((t) => t.length >= MIN_TERM || /\p{Script=Han}/u.test(t));
 	if (usable.length === 0) return [];
 	const folded = fold(text);
 	const lower = folded.text;

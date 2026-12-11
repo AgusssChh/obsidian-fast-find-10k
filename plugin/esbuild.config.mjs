@@ -51,6 +51,7 @@ const copyStatic = {
 			// manifest.json and versions.json live in the repo root (Obsidian's plugin review expects them there)
 			await copyFile(path.join(here, '..', 'manifest.json'), path.join(here, 'dist', 'manifest.json'));
 			await copyFile(path.join(here, 'styles.css'), path.join(here, 'dist', 'styles.css'));
+			await copyFile(path.join(here, 'extractor', 'extract.py'), path.join(here, 'dist', 'extract.py'));
 		});
 	},
 };

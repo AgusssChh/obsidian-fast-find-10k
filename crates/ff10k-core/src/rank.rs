@@ -22,7 +22,7 @@ use crate::index::{DocId, Index};
 use crate::matcher::{body_docs, match_term, match_term_scoped, DocSet, FuzzyLevel, MatchKind, Scope, TermHit};
 use crate::normalize::{is_whitespace_like, normalize, strip_symbols};
 use crate::query::{FileKind, Query, Term};
-use crate::tokenize::tokenize_query_term;
+use crate::tokenize::{is_han, tokenize_query_term};
 
 /// Proximity: bonus when all units share a heading section, larger when within this many body tokens.
 const PROXIMITY_WINDOW: u32 = 8;
@@ -149,11 +149,15 @@ pub struct SearchOptions {
     pub limit: usize,
     pub now_secs: f64,
     pub debug: bool,
+    /// Search only the notes of the engine's scope (`Engine::set_scope`, "search inside a
+    /// base"); without a scope set, or when false, the whole index.
+    #[serde(default)]
+    pub scoped: bool,
 }
 
 impl Default for SearchOptions {
     fn default() -> Self {
-        SearchOptions { mode: Mode::All, limit: 50, now_secs: 0.0, debug: false }
+        SearchOptions { mode: Mode::All, limit: 50, now_secs: 0.0, debug: false, scoped: false }
     }
 }
 
@@ -256,6 +260,8 @@ pub struct Extras<'a> {
     pub access: Option<&'a HashMap<String, VecDeque<f64>>>,
     /// normalized query -> path -> number of opens.
     pub combos: Option<&'a HashMap<String, HashMap<String, u32>>>,
+    /// Note paths the search is limited to; `None` = the whole index.
+    pub scope: Option<&'a HashSet<String>>,
 }
 
 impl Extras<'_> {
@@ -611,6 +617,11 @@ fn apply_filters(index: &Index, query: &Query, cands: &mut HashMap<DocId, Slots>
         });
     }
     for ex in &query.excludes {
+        if ex.chars().count() > 1 && ex.chars().all(is_han) {
+            let words: Vec<String> = ex.chars().map(|c| c.to_string()).collect();
+            for h in phrase_hits(index, &words, false) { cands.remove(&h.doc); }
+            continue;
+        }
         let Some(t) = synth_term(ex) else { continue };
         // Excludes obey the short-term rule: `-ai` removes the token `ai`, never `aim`.
         for h in match_term(index, &t, false, NO_FUZZY) {
@@ -753,7 +764,9 @@ fn unmatched_title_words(index: &Index, id: DocId, units: &[Unit], slots: &Slots
 /// The normalized title's words are exactly the query's term words, in any order (no phrases).
 fn whole_title_equal(title_norm: &str, query: &Query) -> bool {
     if !query.phrases.is_empty() || query.terms.is_empty() {
-        return false;
+        // Exact unspaced Chinese titles deserve the same title bonus as Latin titles.
+        return query.terms.is_empty() && !query.phrases.is_empty() && query.phrases.iter().flatten().all(|s| s.chars().all(is_han))
+            && title_norm.chars().all(is_han) && title_norm == query.phrases.iter().flatten().map(String::as_str).collect::<Vec<_>>().join("");
     }
     if title_norm == query.normalized {
         return true;
@@ -884,6 +897,10 @@ fn rank_query(index: &Index, query: &Query, cfg: &Config, opts: &SearchOptions, 
     }
     let mut cands = candidates(index, &units);
     apply_filters(index, query, &mut cands);
+    // The scope narrows like a filter: before scoring, the partial-tier count and the limit.
+    if let Some(scope) = extras.scope {
+        cands.retain(|d, _| index.get(*d).is_some_and(|doc| scope.contains(&doc.path)));
+    }
 
     let folders: Vec<String> = cfg
         .downranked_folders
@@ -901,7 +918,7 @@ fn rank_query(index: &Index, query: &Query, cfg: &Config, opts: &SearchOptions, 
         .collect();
     // Ghosts are tier-1 candidates; `ghost_units` index into the ghost set's private index.
     let mut ghost_units: Vec<Unit> = Vec::new();
-    if let Some(gs) = extras.ghosts.filter(|_| ghosts_apply(query, &units)) {
+    if let Some(gs) = extras.ghosts.filter(|_| extras.scope.is_none() && ghosts_apply(query, &units)) {
         ghost_units = build_units(&gs.index, query, cfg, true);
         let ctx = (cfg, &folders[..], query, extras, opts.now_secs);
         scored.extend(ghost_scored(index, gs, &ghost_units, ctx));
@@ -936,7 +953,8 @@ fn rank_query(index: &Index, query: &Query, cfg: &Config, opts: &SearchOptions, 
     (Ranked { hits, candidates: total }, any_full)
 }
 
-/// Ghosts take part in plain term/phrase queries only: tag and path filters never match them.
+/// Ghosts take part in plain term/phrase queries only: tag and path filters never match them,
+/// and a scoped search lists the scope's notes only.
 fn ghosts_apply(query: &Query, units: &[Unit]) -> bool {
     !units.is_empty() && query.tags.is_empty() && query.paths.is_empty()
 }
@@ -985,11 +1003,13 @@ fn ghost_scored<'a>(
         .collect()
 }
 
-/// Empty query: the most recently used notes (frecency, then mtime), then the newest others.
+/// Empty query: the most recently used notes (frecency, then mtime), then the newest others;
+/// within the scope when there is one.
 fn recent(index: &Index, opts: &SearchOptions, extras: &Extras) -> Ranked {
     let mut docs: Vec<(&Doc, f32)> = index
         .ids()
         .filter_map(|id| index.get(id))
+        .filter(|d| extras.scope.is_none_or(|s| s.contains(&d.path)))
         .map(|d| (d, extras.frecency(&d.path, opts.now_secs)))
         .collect();
     docs.sort_by(|a, b| {

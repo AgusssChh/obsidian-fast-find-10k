@@ -74,6 +74,7 @@ export function fileKind(path: string): string {
 	if (p.endsWith('.canvas')) return 'canvas';
 	if (p.endsWith('.base')) return 'base';
 	if (p.endsWith('.excalidraw') || p.endsWith('.excalidraw.md')) return 'drawing';
+	if (/\.(pdf|jpe?g|png|webp|tiff?|bmp|gif|docx|pptx|xlsx|epub|html?|txt|csv|tsv)$/.test(p)) return p.split('.').pop() ?? '';
 	return '';
 }
 

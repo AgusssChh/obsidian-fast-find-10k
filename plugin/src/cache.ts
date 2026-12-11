@@ -8,6 +8,9 @@ export const CACHE_SCHEMA = 1;
 
 /** `mtime` in seconds (as the engine expects), `size` in bytes. */
 export interface NoteRow {
+	extractionKey?: string;
+	extractionFailed?: boolean;
+	extractionError?: string;
 	path: string;
 	mtime: number;
 	size: number;
@@ -128,6 +131,7 @@ export class NoteCache {
 			const tx = db.transaction(NOTES);
 			const cursorReq = tx.objectStore(NOTES).openCursor();
 			let rows: NoteRow[] = [];
+			let chars = 0;
 			let settled = false;
 			const fail = (e: unknown) => {
 				if (settled) return;
@@ -148,6 +152,7 @@ export class NoteCache {
 					return false;
 				}
 				rows = [];
+				chars = 0;
 				return true;
 			};
 			tx.onabort = () => fail(tx.error ?? new Error('transaction aborted'));
@@ -162,8 +167,10 @@ export class NoteCache {
 					resolve();
 					return;
 				}
-				rows.push(cursor.value as NoteRow);
-				if (rows.length < batch) {
+				const row = cursor.value as NoteRow;
+				rows.push(row);
+				chars += row.text?.length ?? 0;
+				if (rows.length < batch && chars < 2_000_000) {
 					cursor.continue();
 					return;
 				}

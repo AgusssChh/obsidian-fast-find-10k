@@ -21,7 +21,7 @@ SHELL := /bin/bash
 
 PLUGIN_DIR := plugin
 DIST       := $(PLUGIN_DIR)/dist
-ASSETS     := $(DIST)/main.js $(DIST)/manifest.json $(DIST)/styles.css
+ASSETS     := $(DIST)/main.js $(DIST)/manifest.json $(DIST)/styles.css $(DIST)/extract.py
 CLI        := target/release/ff10k
 
 .PHONY: build wasm plugin cli test test-rust test-plugin install uninstall recall release release-notes release-local check-clean clean
@@ -52,7 +52,7 @@ install: build
 	@test -n "$(VAULT)" || { echo "usage: make install VAULT=<path to vault>"; exit 1; }
 	@test -d "$(VAULT)/.obsidian" || { echo "$(VAULT) has no .obsidian folder"; exit 1; }
 	mkdir -p "$(VAULT)/.obsidian/plugins/fast-find"
-	ln -sf "$(abspath $(DIST))/main.js" "$(abspath $(DIST))/manifest.json" "$(abspath $(DIST))/styles.css" "$(VAULT)/.obsidian/plugins/fast-find/"
+	ln -sf "$(abspath $(DIST))/main.js" "$(abspath $(DIST))/manifest.json" "$(abspath $(DIST))/styles.css" "$(abspath $(DIST))/extract.py" "$(VAULT)/.obsidian/plugins/fast-find/"
 	@echo "installed into $(VAULT)/.obsidian/plugins/fast-find — enable 'Fast Find 10K' under Community plugins"
 
 uninstall:

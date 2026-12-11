@@ -5,6 +5,7 @@
 import init, { normalize_query, WasmEngine } from '../../crates/ff10k-wasm/pkg/ff10k_wasm.js';
 import wasmBytes from '../../crates/ff10k-wasm/pkg/ff10k_wasm_bg.wasm';
 import type { Req, Res, SearchResponse } from './protocol';
+import { segmentChineseQuery } from './chinese';
 
 interface WorkerScope {
 	onmessage: ((ev: MessageEvent<Req>) => void) | null;
@@ -16,6 +17,7 @@ let engine: WasmEngine | null = null;
 /** The wasm instance's linear memory (only grows; its size is the engine's peak heap). */
 let wasmMemory: WebAssembly.Memory | null = null;
 let latestSearchId = 0;
+let chineseWordSplit = true;
 let chain: Promise<void> = Promise.resolve();
 
 const post = (msg: Res) => scope.postMessage(msg);
@@ -81,13 +83,18 @@ async function handle(m: Req): Promise<void> {
 				wasmMemory = (await init({ module_or_path: wasmBytes })).memory;
 				engine = new WasmEngine();
 			}
-			engine.set_config(JSON.stringify(m.config));
+			chineseWordSplit = m.config.chineseWordSplit !== false;
+			const { chineseWordSplit: _split, ...config } = m.config;
+			engine.set_config(JSON.stringify(config));
 			post({ t: 'ready', id: m.id });
 			return;
 		}
-		case 'config':
-			eng().set_config(JSON.stringify(m.config));
+		case 'config': {
+			chineseWordSplit = m.config.chineseWordSplit !== false;
+			const { chineseWordSplit: _split, ...config } = m.config;
+			eng().set_config(JSON.stringify(config));
 			return;
+		}
 		case 'upsert': {
 			const e = eng();
 			const count = e.upsert_batch(JSON.stringify(m.docs));
@@ -108,9 +115,9 @@ async function handle(m: Req): Promise<void> {
 				post({ t: 'results', id: m.id, res: null, stale: true });
 				return;
 			}
-			const opts = { mode: m.mode, limit: m.limit, nowSecs: Date.now() / 1000, debug: m.debug };
+			const opts = { mode: m.mode, limit: m.limit, nowSecs: Date.now() / 1000, debug: m.debug, scoped: m.scoped === true };
 			const t0 = performance.now();
-			const json = eng().search(m.query, JSON.stringify(opts));
+			const json = eng().search(segmentChineseQuery(m.query, chineseWordSplit), JSON.stringify(opts));
 			const elapsedUs = Math.round((performance.now() - t0) * 1000);
 			const res = parse<SearchResponse>(json);
 			res.elapsedUs = elapsedUs;
@@ -122,7 +129,11 @@ async function handle(m: Req): Promise<void> {
 			post({ t: 'similar', id: m.id, items: parse(eng().similar(m.path, m.limit, m.minScore)) });
 			return;
 		case 'semantic':
-			post({ t: 'semantic', id: m.id, items: parse(eng().semantic(m.vec, m.limit, m.minScore)) });
+			post({ t: 'semantic', id: m.id, items: parse(eng().semantic(m.vec, m.limit, m.minScore, m.scoped === true)) });
+			return;
+		case 'scope':
+			if (m.paths === null) eng().clear_scope();
+			else eng().set_scope(JSON.stringify(m.paths));
 			return;
 		case 'ghosts':
 			eng().set_ghosts(JSON.stringify(m.ghosts));
@@ -143,7 +154,7 @@ async function handle(m: Req): Promise<void> {
 			return;
 		case 'normalizeQuery':
 			eng(); // wasm initialized
-			post({ t: 'normalized', id: m.id, query: normalize_query(m.query) });
+			post({ t: 'normalized', id: m.id, query: normalize_query(segmentChineseQuery(m.query, chineseWordSplit)) });
 			return;
 		case 'vectors':
 			try {

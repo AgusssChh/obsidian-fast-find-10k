@@ -1,0 +1,12 @@
+test_content_changed (test_extract.ExtractionTests.test_content_changed) ... ok
+test_failure_not_cached (test_extract.ExtractionTests.test_failure_not_cached) ... ok
+test_page_markers (test_extract.ExtractionTests.test_page_markers) ... ok
+test_path_escape (test_extract.ExtractionTests.test_path_escape) ... ok
+test_rename_reuse (test_extract.ExtractionTests.test_rename_reuse) ... ok
+test_server_survives_failure (test_extract.ExtractionTests.test_server_survives_failure) ... ok
+test_unicode_and_cache (test_extract.ExtractionTests.test_unicode_and_cache) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.935s
+
+OK

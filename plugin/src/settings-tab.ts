@@ -33,7 +33,7 @@ type ListKey = 'ignoredGlobs' | 'downrankedFolders' | 'optionalTerms' | 'synonym
 /** Settings edited as one entry per line. */
 const LIST_KEYS: ReadonlySet<string> = new Set<ListKey>(['ignoredGlobs', 'downrankedFolders', 'optionalTerms', 'synonyms']);
 /** Plain settings the engine must hear about at once. */
-const RANKING_KEYS: ReadonlySet<string> = new Set(['fuzzy', 'fuzzyMinScore', 'partial', 'minSimilarity']);
+const RANKING_KEYS: ReadonlySet<string> = new Set(['chineseWordSplit', 'fuzzy', 'fuzzyMinScore', 'partial', 'minSimilarity']);
 
 export class FastFindSettingTab extends PluginSettingTab {
 	private readonly plugin: FastFindPlugin;
@@ -55,6 +55,7 @@ export class FastFindSettingTab extends PluginSettingTab {
 		const { containerEl } = this;
 		containerEl.empty();
 		this.indexing(containerEl);
+		this.documents(containerEl);
 		this.ranking(containerEl);
 		this.semantic(containerEl);
 		this.behaviour(containerEl);
@@ -100,8 +101,27 @@ export class FastFindSettingTab extends PluginSettingTab {
 			},
 			{
 				type: 'group',
+				heading: 'Documents and OCR (desktop)',
+				items: [
+					{ name: 'Document search', desc: 'Enable after configuring the local helper. Reload Obsidian after editing extraction settings.', control: { type: 'toggle', key: 'documentSearch' } },
+					{ name: 'Python executable', desc: 'Absolute path to Python in your extraction environment, or python on PATH.', control: { type: 'text', key: 'documentPython' } },
+					{ name: 'Extractor script', desc: 'Absolute path to extract.py from the source package.', control: { type: 'text', key: 'documentHelper' } },
+					{ name: 'Extraction backend', control: { type: 'dropdown', key: 'documentBackend', options: { kreuzberg: 'Kreuzberg', docling: 'Docling' } } },
+					{ name: 'OCR policy', control: { type: 'dropdown', key: 'documentOcr', options: { auto: 'Automatic', off: 'Off', force: 'Forced' } } },
+					{ name: 'OCR language', desc: 'OCR language code, e.g. zh or en.', control: { type: 'text', key: 'documentLanguage' } },
+					{ name: 'Document timeout (seconds)', control: { type: 'slider', key: 'documentTimeout', min: 10, max: 1800, step: 10 } },
+					{ name: 'Parallel extraction workers', desc: 'More workers consume more memory. Reload to apply.', control: { type: 'slider', key: 'documentConcurrency', min: 1, max: 4, step: 1 } },
+					{ name: 'Threads per worker', control: { type: 'slider', key: 'documentThreads', min: 1, max: 8, step: 1 } },
+					{ name: 'Maximum document size (MB)', control: { type: 'slider', key: 'documentMaxMB', min: 1, max: 2048, step: 1 } },
+					{ name: 'Cache only', desc: 'Do not extract uncached documents.', control: { type: 'toggle', key: 'documentCacheOnly' } },
+					{ name: 'Retry failed documents', desc: 'Rebuild search index, preserving the persistent extraction cache.', action: () => void this.plugin.rebuildIndex() },
+				],
+			},
+			{
+				type: 'group',
 				heading: 'Ranking',
 				items: [
+					{ name: 'Chinese word splitting', desc: 'Use Chromium ICU word segmentation for unquoted Chinese queries. Quote a phrase to require contiguous characters. No CodeMirror plugin required.', control: { type: 'toggle', key: 'chineseWordSplit' } },
 					...weights,
 					{
 						name: 'Reset weights',
@@ -389,8 +409,26 @@ export class FastFindSettingTab extends PluginSettingTab {
 			.addButton((b) => b.setButtonText('Rebuild index').onClick(() => void this.plugin.rebuildIndex()));
 	}
 
+	private documents(el: HTMLElement): void {
+		new Setting(el).setName('Documents and OCR (desktop)').setHeading();
+		for (const [key, label] of [['documentSearch','Document search'],['documentCacheOnly','Cache only']] as const) {
+			new Setting(el).setName(label).setDesc('Reload Obsidian after changing extraction settings.').addToggle(t => t.setValue(this.s[key]).onChange(v => { this.s[key] = v; this.save(); }));
+		}
+		for (const [key, label] of [['documentPython','Python executable'],['documentHelper','Extractor script (absolute path)'],['documentLanguage','OCR language']] as const) {
+			new Setting(el).setName(label).addText(t => t.setValue(this.s[key]).onChange(v => { this.s[key] = v; this.save(); }));
+		}
+		new Setting(el).setName('Extraction backend').addDropdown(d => d.addOption('kreuzberg','Kreuzberg').addOption('docling','Docling').setValue(this.s.documentBackend).onChange(v => { this.s.documentBackend = v; this.save(); }));
+		new Setting(el).setName('OCR policy').addDropdown(d => d.addOption('auto','Automatic').addOption('off','Off').addOption('force','Forced').setValue(this.s.documentOcr).onChange(v => { this.s.documentOcr = v; this.save(); }));
+		new Setting(el).setName('Document timeout (seconds)').addSlider(t => t.setLimits(10,1800,10).setValue(this.s.documentTimeout).setDynamicTooltip().onChange(v => { this.s.documentTimeout = v; this.save(); }));
+		for (const [key,label,min,max] of [['documentConcurrency','Parallel extraction workers',1,4],['documentThreads','Threads per worker',1,8],['documentMaxMB','Maximum document size (MB)',1,2048]] as const) {
+			new Setting(el).setName(label).addSlider(t => t.setLimits(min,max,1).setValue(this.s[key]).setDynamicTooltip().onChange(v => { this.s[key] = v; this.save(); }));
+		}
+		new Setting(el).setName('Retry failed documents').addButton(b => b.setButtonText('Rebuild').onClick(() => void this.plugin.rebuildIndex()));
+	}
+
 	private ranking(el: HTMLElement): void {
 		new Setting(el).setName('Ranking').setHeading();
+		new Setting(el).setName('Chinese word splitting').addToggle(t => t.setValue(this.s.chineseWordSplit).onChange(v => { this.s.chineseWordSplit = v; this.saveRanking(); }));
 		for (const k of Object.keys(DEFAULT_WEIGHTS) as (keyof Weights)[]) {
 			new Setting(el)
 				.setName(`${WEIGHT_NAMES[k]} weight`)

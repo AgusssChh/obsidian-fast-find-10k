@@ -11,12 +11,15 @@ import { FastFindSettingTab } from './settings-tab';
 import { SmartConnectionsBridge } from './smart-connections-bridge';
 import { FastFindModal } from './ui/modal';
 import { watchGhosts } from './unresolved';
+import { DocumentExtractor } from './documents';
+import { SymbolPicker } from './ui/symbols';
 
 export default class FastFindPlugin extends Plugin {
 	settings: FastFindSettings = { ...DEFAULT_SETTINGS };
 	engine: EngineClient | null = null;
 	cache: NoteCache | null = null;
 	indexer: Indexer | null = null;
+	documents: DocumentExtractor | null = null;
 	frecency: FrecencyTracker | null = null;
 	bridge: SmartConnectionsBridge | null = null;
 	private stopGhosts: (() => void) | null = null;
@@ -47,6 +50,19 @@ export default class FastFindPlugin extends Plugin {
 		this.addCommand({ id: 'search-files', name: 'Search file names', callback: () => this.openModal('filesOnly') });
 		this.addCommand({ id: 'search-resume', name: 'Search (resume last)', callback: () => this.openModal('all', this.settings.lastQuery || null) });
 		this.addSettingTab(new FastFindSettingTab(this.app, this));
+		this.addCommand({ id: 'symbols-active', name: 'Navigate symbols in active note', callback: () => {
+			const file = this.app.workspace.getActiveFile();
+			if (file?.extension === 'md') new SymbolPicker(this.app, file).open();
+			else new Notice('Fast Find 10K: open a Markdown note first');
+		} });
+		this.addCommand({ id: 'documents-pause', name: 'Pause document extraction', callback: () => this.documents?.setPaused(true) });
+		this.addCommand({ id: 'documents-resume', name: 'Resume document extraction', callback: () => this.documents?.setPaused(false) });
+		this.addCommand({ id: 'documents-status', name: 'Document extraction status', callback: () => new Notice(this.documents?.status ?? 'Extractor not ready') });
+		this.addCommand({ id: 'documents-failures', name: 'Show document extraction failures in console', callback: () => {
+			const failures = this.indexer?.documentFailures;
+			console.table([...(failures ?? new Map<string,string>())].map(([path,error]) => ({path,error})));
+			new Notice(`${failures?.size ?? 0} cached document failures; see developer console`);
+		} });
 		this.applyRibbon();
 
 		this.addCommand({
@@ -119,6 +135,7 @@ export default class FastFindPlugin extends Plugin {
 	async rebuildIndex(): Promise<void> {
 		try {
 			await this.ready;
+			this.documents?.setPaused(false);
 			this.indexer?.setIgnoredGlobs(this.settings.ignoredGlobs);
 			new Notice('Fast Find 10K: rebuilding the index…');
 			await this.indexer?.rebuild();
@@ -157,7 +174,8 @@ export default class FastFindPlugin extends Plugin {
 		const cache = await NoteCache.open(appId);
 		if (!this.engine) return cache.close(); // unloaded meanwhile
 		this.cache = cache;
-		const indexer = new Indexer(this.app, engine, cache, this.settings);
+		this.documents = new DocumentExtractor(this.app, this.settings);
+		const indexer = new Indexer(this.app, engine, cache, this.settings, this.documents);
 		this.indexer = indexer;
 		const frecency = new FrecencyTracker(this.app, engine, cache, (p) => indexer.isExcluded(p));
 		this.frecency = frecency;
@@ -192,6 +210,8 @@ export default class FastFindPlugin extends Plugin {
 		this.frecency?.dispose();
 		this.frecency = null;
 		this.indexer?.dispose();
+		this.documents?.dispose();
+		this.documents = null;
 		this.indexer = null;
 		this.engine?.dispose();
 		this.engine = null;

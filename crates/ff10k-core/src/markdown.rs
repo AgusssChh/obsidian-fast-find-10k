@@ -12,9 +12,9 @@ pub(crate) fn title_and_segments(path: &str) -> (String, Vec<String>) {
     // `.base` (Obsidian Bases, YAML), `.canvas` (converted to markdown by the engine) and
     // `.excalidraw` (markdown with a drawing blob) files are indexed like notes: title from the
     // file name, the text as body
-    let title = [".md", ".base", ".canvas", ".excalidraw"]
+    let title = [".md", ".base", ".canvas", ".excalidraw", ".pdf", ".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff", ".bmp", ".gif", ".docx", ".pptx", ".xlsx", ".epub", ".html", ".htm", ".txt", ".csv", ".tsv"]
         .iter()
-        .find_map(|ext| file.strip_suffix(ext))
+        .find_map(|ext| { let end = file.len().checked_sub(ext.len())?; file.get(end..).filter(|tail| tail.eq_ignore_ascii_case(ext)).and_then(|_| file.get(..end)) })
         .unwrap_or(file)
         .to_string();
     let segments = dir

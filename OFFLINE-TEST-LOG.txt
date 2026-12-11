@@ -1,0 +1,737 @@
+Transpile diagnostics: 0
+TAP version 13
+# Subtest: paths output: one path per line, unknown lines and duplicates dropped
+ok 1 - paths output: one path per line, unknown lines and duplicates dropped
+  ---
+  duration_ms: 1.738602
+  type: 'test'
+  ...
+# Subtest: first view name from the base config
+ok 2 - first view name from the base config
+  ---
+  duration_ms: 0.254515
+  type: 'test'
+  ...
+# Subtest: no handler on this Obsidian: unavailable, never a throw
+ok 3 - no handler on this Obsidian: unavailable, never a throw
+  ---
+  duration_ms: 0.400386
+  type: 'test'
+  ...
+# Subtest: members and the view name come back; the handler is asked for paths of that base
+ok 4 - members and the view name come back; the handler is asked for paths of that base
+  ---
+  duration_ms: 0.507959
+  type: 'test'
+  ...
+# Subtest: an empty base is ok; a throwing or prose-answering handler is a failure with its message
+ok 5 - an empty base is ok; a throwing or prose-answering handler is a failure with its message
+  ---
+  duration_ms: 0.500057
+  type: 'test'
+  ...
+# Subtest: chip label names the view unless it is the default
+ok 6 - chip label names the view unless it is the default
+  ---
+  duration_ms: 0.16491
+  type: 'test'
+  ...
+# Subtest: open: a failing open deletes the database and reopens once
+ok 7 - open: a failing open deletes the database and reopens once
+  ---
+  duration_ms: 9.27545
+  type: 'test'
+  ...
+# Subtest: open: when the reopen fails too, an in-memory no-op cache keeps the plugin working
+ok 8 - open: when the reopen fails too, an in-memory no-op cache keeps the plugin working
+  ---
+  duration_ms: 4.065944
+  type: 'test'
+  ...
+# Subtest: streamAll: a throwing callback rejects instead of hanging
+ok 9 - streamAll: a throwing callback rejects instead of hanging
+  ---
+  duration_ms: 5.194282
+  type: 'test'
+  ...
+# Subtest: streamAll: an aborted transaction rejects
+ok 10 - streamAll: an aborted transaction rejects
+  ---
+  duration_ms: 3.526187
+  type: 'test'
+  ...
+# Subtest: parses rgb, rgba, color(srgb) and hex
+ok 11 - parses rgb, rgba, color(srgb) and hex
+  ---
+  duration_ms: 2.059026
+  type: 'test'
+  ...
+# Subtest: contrast matches the WCAG reference values
+ok 12 - contrast matches the WCAG reference values
+  ---
+  duration_ms: 0.397181
+  type: 'test'
+  ...
+# Subtest: a colour that already reads is returned unchanged
+ok 13 - a colour that already reads is returned unchanged
+  ---
+  duration_ms: 0.371773
+  type: 'test'
+  ...
+# Subtest: a pale light-theme accent is pushed toward the ink until it reads on both backgrounds
+ok 14 - a pale light-theme accent is pushed toward the ink until it reads on both backgrounds
+  ---
+  duration_ms: 0.408378
+  type: 'test'
+  ...
+# Subtest: translucent colours are measured composited, and the fallback is the text colour itself
+ok 15 - translucent colours are measured composited, and the fallback is the text colour itself
+  ---
+  duration_ms: 0.58799
+  type: 'test'
+  ...
+# Subtest: onAccent picks the side that reads better; toCss rounds
+ok 16 - onAccent picks the side that reads better; toCss rounds
+  ---
+  duration_ms: 2.586525
+  type: 'test'
+  ...
+# Subtest: Chinese query uses ICU word boundaries without splitting quotes or filters
+ok 17 - Chinese query uses ICU word boundaries without splitting quotes or filters
+  ---
+  duration_ms: 20.079412
+  type: 'test'
+  ...
+# Subtest: attachment extensions are case insensitive and opt-in
+ok 18 - attachment extensions are case insensitive and opt-in
+  ---
+  duration_ms: 0.192531
+  type: 'test'
+  ...
+# Subtest: page mapping from zero-based result line
+ok 19 - page mapping from zero-based result line
+  ---
+  duration_ms: 0.247584
+  type: 'test'
+  ...
+# Subtest: sanitizeName strips link-breaking characters \# ^ [ ]
+ok 20 - sanitizeName strips link-breaking characters \# ^ [ ]
+  ---
+  duration_ms: 2.229725
+  type: 'test'
+  ...
+# Subtest: sanitizeName strips forbidden characters, collapses whitespace, trims
+ok 21 - sanitizeName strips forbidden characters, collapses whitespace, trims
+  ---
+  duration_ms: 0.266363
+  type: 'test'
+  ...
+# Subtest: ghostNotePath keeps folders, strips .md, refuses traversal
+ok 22 - ghostNotePath keeps folders, strips .md, refuses traversal
+  ---
+  duration_ms: 0.299724
+  type: 'test'
+  ...
+# Subtest: collectGhosts strips \#heading and |alias and counts distinct source files
+ok 23 - collectGhosts strips \#heading and |alias and counts distinct source files
+  ---
+  duration_ms: 1.331706
+  type: 'test'
+  ...
+# Subtest: collectGhosts: one source linking a target twice counts once; empty targets skipped; ties by target
+ok 24 - collectGhosts: one source linking a target twice counts once; empty targets skipped; ties by target
+  ---
+  duration_ms: 0.312153
+  type: 'test'
+  ...
+# Subtest: collectGhosts skips sources the indexer excludes and attachment targets
+ok 25 - collectGhosts skips sources the indexer excludes and attachment targets
+  ---
+  duration_ms: 0.294606
+  type: 'test'
+  ...
+# Subtest: throttle runs once per window, trailing
+ok 26 - throttle runs once per window, trailing
+  ---
+  duration_ms: 150.82417
+  type: 'test'
+  ...
+# Subtest: start loads the access and combo stores into the engine
+ok 27 - start loads the access and combo stores into the engine
+  ---
+  duration_ms: 0.645147
+  type: 'test'
+  ...
+# Subtest: a file-open within 500 ms of a modal open of the same note is not counted twice
+ok 28 - a file-open within 500 ms of a modal open of the same note is not counted twice
+  ---
+  duration_ms: 0.810597
+  type: 'test'
+  ...
+# Subtest: a file-open of another note right after a modal open is counted
+ok 29 - a file-open of another note right after a modal open is counted
+  ---
+  duration_ms: 0.512776
+  type: 'test'
+  ...
+# Subtest: excluded paths are not tracked; history keeps the newest 128
+ok 30 - excluded paths are not tracked; history keeps the newest 128
+  ---
+  duration_ms: 0.32994
+  type: 'test'
+  ...
+# Subtest: clear wipes the stores and sends clearFrecency to the engine
+ok 31 - clear wipes the stores and sends clearFrecency to the engine
+  ---
+  duration_ms: 0.204589
+  type: 'test'
+  ...
+# Subtest: a modal open whose query normalizes to nothing records no combo
+ok 32 - a modal open whose query normalizes to nothing records no combo
+  ---
+  duration_ms: 0.121374
+  type: 'test'
+  ...
+# Subtest: suppressNext: the next file-open of that path within 500 ms is skipped, once
+ok 33 - suppressNext: the next file-open of that path within 500 ms is skipped, once
+  ---
+  duration_ms: 0.341056
+  type: 'test'
+  ...
+# Subtest: excluded paths
+ok 34 - excluded paths
+  ---
+  duration_ms: 1.621664
+  type: 'test'
+  ...
+# Subtest: kept paths
+ok 35 - kept paths
+  ---
+  duration_ms: 0.376199
+  type: 'test'
+  ...
+# Subtest: glob helper
+ok 36 - glob helper
+  ---
+  duration_ms: 0.610815
+  type: 'test'
+  ...
+# Subtest: one failed read does not drop the rest of the batch
+ok 37 - one failed read does not drop the rest of the batch
+  ---
+  duration_ms: 4.890012
+  type: 'test'
+  ...
+# Subtest: a failed cache.put still upserts and finishes
+ok 38 - a failed cache.put still upserts and finishes
+  ---
+  duration_ms: 0.408048
+  type: 'test'
+  ...
+# Subtest: rebuild still runs after a failed run
+ok 39 - rebuild still runs after a failed run
+  ---
+  duration_ms: 0.735173
+  type: 'test'
+  ...
+# Subtest: rebuild clears the engine at once instead of removing doc by doc
+ok 40 - rebuild clears the engine at once instead of removing doc by doc
+  ---
+  duration_ms: 0.719029
+  type: 'test'
+  ...
+# Subtest: a late startup read does not overwrite a fresher modify flush
+ok 41 - a late startup read does not overwrite a fresher modify flush
+  ---
+  duration_ms: 6.801966
+  type: 'test'
+  ...
+# Subtest: matches only: each match line with one line of context, bounds respected
+ok 42 - matches only: each match line with one line of context, bounds respected
+  ---
+  duration_ms: 1.455944
+  type: 'test'
+  ...
+# Subtest: rich blocks: mermaid fences are found with their bounds, other fences and nested markers are not
+ok 43 - rich blocks: mermaid fences are found with their bounds, other fences and nested markers are not
+  ---
+  duration_ms: 1.03082
+  type: 'test'
+  ...
+# Subtest: excalidraw exports: png and svg next to the drawing, nothing for other files
+ok 44 - excalidraw exports: png and svg next to the drawing, nothing for other files
+  ---
+  duration_ms: 0.328547
+  type: 'test'
+  ...
+# Subtest: image embeds: a whole-line wiki or markdown image yields its target, anything else null
+ok 45 - image embeds: a whole-line wiki or markdown image yields its target, anything else null
+  ---
+  duration_ms: 0.576222
+  type: 'test'
+  ...
+# Subtest: heading lines get h1-h3 kinds with markers stripped; fenced code stays plain
+ok 46 - heading lines get h1-h3 kinds with markers stripped; fenced code stays plain
+  ---
+  duration_ms: 1.417145
+  type: 'test'
+  ...
+# Subtest: links, tags and query terms split a line into segments
+ok 47 - links, tags and query terms split a line into segments
+  ---
+  duration_ms: 1.776379
+  type: 'test'
+  ...
+# Subtest: matches are case-insensitive, non-overlapping and prefer the longest term
+ok 48 - matches are case-insensitive, non-overlapping and prefer the longest term
+  ---
+  duration_ms: 0.461618
+  type: 'test'
+  ...
+# Subtest: terms under 2 chars are ignored and the match budget caps marks
+ok 49 - terms under 2 chars are ignored and the match budget caps marks
+  ---
+  duration_ms: 0.457723
+  type: 'test'
+  ...
+# Subtest: plain lines (code) get marks but no link or tag tint
+ok 50 - plain lines (code) get marks but no link or tag tint
+  ---
+  duration_ms: 0.504073
+  type: 'test'
+  ...
+# Subtest: marks fold diacritics like the engine: cafe marks Café, both ways
+ok 51 - marks fold diacritics like the engine: cafe marks Café, both ways
+  ---
+  duration_ms: 1.603056
+  type: 'test'
+  ...
+# Subtest: letters without a decomposition fold like the engine: strasse marks Straße
+ok 52 - letters without a decomposition fold like the engine: strasse marks Straße
+  ---
+  duration_ms: 0.378563
+  type: 'test'
+  ...
+# Subtest: a line whose lowercase changes length still gets correct marks
+ok 53 - a line whose lowercase changes length still gets correct marks
+  ---
+  duration_ms: 0.853101
+  type: 'test'
+  ...
+# Subtest: numeric-only hashes are not tags
+ok 54 - numeric-only hashes are not tags
+  ---
+  duration_ms: 0.200083
+  type: 'test'
+  ...
+# Subtest: a huge line is cut at MAX_LINE_CHARS with a trailing ellipsis
+ok 55 - a huge line is cut at MAX_LINE_CHARS with a trailing ellipsis
+  ---
+  duration_ms: 0.219172
+  type: 'test'
+  ...
+# Subtest: styled ranges are capped per line and by the per-note budget
+ok 56 - styled ranges are capped per line and by the per-note budget
+  ---
+  duration_ms: 0.362889
+  type: 'test'
+  ...
+# Subtest: a 500 KB line of 75k tags segments fast and within the caps
+ok 57 - a 500 KB line of 75k tags segments fast and within the caps
+  ---
+  duration_ms: 7.608556
+  type: 'test'
+  ...
+# Subtest: 100k unclosed [[ segment fast with no links
+ok 58 - 100k unclosed [[ segment fast with no links
+  ---
+  duration_ms: 0.973724
+  type: 'test'
+  ...
+# Subtest: embeds, empty links and tags around links
+ok 59 - embeds, empty links and tags around links
+  ---
+  duration_ms: 0.168696
+  type: 'test'
+  ...
+# Subtest: query terms drop filters and quotes, lowercase and dedupe
+ok 60 - query terms drop filters and quotes, lowercase and dedupe
+  ---
+  duration_ms: 0.684506
+  type: 'test'
+  ...
+# Subtest: similar reasons map to panel labels, including object variants
+ok 61 - similar reasons map to panel labels, including object variants
+  ---
+  duration_ms: 0.187293
+  type: 'test'
+  ...
+# Subtest: optional words are not highlighted; a query of only optional words keeps them
+ok 62 - optional words are not highlighted; a query of only optional words keeps them
+  ---
+  duration_ms: 0.212151
+  type: 'test'
+  ...
+# Subtest: terms of up to three letters mark whole words only; longer terms still mark substrings
+ok 63 - terms of up to three letters mark whole words only; longer terms still mark substrings
+  ---
+  duration_ms: 0.261266
+  type: 'test'
+  ...
+# Subtest: merge: nothing saved gives the defaults (fresh copies)
+ok 64 - merge: nothing saved gives the defaults (fresh copies)
+  ---
+  duration_ms: 2.667036
+  type: 'test'
+  ...
+# Subtest: merge: enum values outside their allowed set fall back to the default
+ok 65 - merge: enum values outside their allowed set fall back to the default
+  ---
+  duration_ms: 0.395399
+  type: 'test'
+  ...
+# Subtest: merge: weights are clamped to integers 0-150
+ok 66 - merge: weights are clamped to integers 0-150
+  ---
+  duration_ms: 0.364221
+  type: 'test'
+  ...
+# Subtest: merge: the minimum fuzzy quality defaults to 0.58 and is clamped to 0.5-0.9
+ok 67 - merge: the minimum fuzzy quality defaults to 0.58 and is clamped to 0.5-0.9
+  ---
+  duration_ms: 0.255296
+  type: 'test'
+  ...
+# Subtest: engine config carries the minimum fuzzy quality next to the typo level
+ok 68 - engine config carries the minimum fuzzy quality next to the typo level
+  ---
+  duration_ms: 0.332773
+  type: 'test'
+  ...
+# Subtest: merge: fewThreshold is clamped to an integer 1-50
+ok 69 - merge: fewThreshold is clamped to an integer 1-50
+  ---
+  duration_ms: 0.342177
+  type: 'test'
+  ...
+# Subtest: merge: minSimilarity is clamped to 0.5-0.95
+ok 70 - merge: minSimilarity is clamped to 0.5-0.95
+  ---
+  duration_ms: 0.335077
+  type: 'test'
+  ...
+# Subtest: merge: downrankFactor is clamped to 0-1
+ok 71 - merge: downrankFactor is clamped to 0-1
+  ---
+  duration_ms: 0.487608
+  type: 'test'
+  ...
+# Subtest: merge: a hand-edited data.json always maps to an engine config the engine accepts
+ok 72 - merge: a hand-edited data.json always maps to an engine config the engine accepts
+  ---
+  duration_ms: 0.534149
+  type: 'test'
+  ...
+# Subtest: merge: a missing weight or key keeps its default, saved ones win
+ok 73 - merge: a missing weight or key keeps its default, saved ones win
+  ---
+  duration_ms: 0.600419
+  type: 'test'
+  ...
+# Subtest: merge: unknown keys are dropped, wrongly typed values fall back
+ok 74 - merge: unknown keys are dropped, wrongly typed values fall back
+  ---
+  duration_ms: 0.39016
+  type: 'test'
+  ...
+# Subtest: engine config: fuzzy, partial, folders, factor, threshold, weights
+ok 75 - engine config: fuzzy, partial, folders, factor, threshold, weights
+  ---
+  duration_ms: 0.242658
+  type: 'test'
+  ...
+# Subtest: optional words: default list, saved list wins, sent to the engine as a copy
+ok 76 - optional words: default list, saved list wins, sent to the engine as a copy
+  ---
+  duration_ms: 0.237029
+  type: 'test'
+  ...
+# Subtest: abbreviations: empty by default, saved lines kept, sent to the engine as a copy
+ok 77 - abbreviations: empty by default, saved lines kept, sent to the engine as a copy
+  ---
+  duration_ms: 0.228947
+  type: 'test'
+  ...
+# Subtest: dictionary note: default none, lines parsed from markdown, merged into the engine synonyms
+ok 78 - dictionary note: default none, lines parsed from markdown, merged into the engine synonyms
+  ---
+  duration_ms: 0.476441
+  type: 'test'
+  ...
+# Subtest: languages: empty by default, saved list kept, only sent while language expansion is active
+ok 79 - languages: empty by default, saved list kept, only sent while language expansion is active
+  ---
+  duration_ms: 0.507479
+  type: 'test'
+  ...
+# Subtest: key specs split into modifiers and key
+ok 80 - key specs split into modifiers and key
+  ---
+  duration_ms: 0.211009
+  type: 'test'
+  ...
+# Subtest: binding validation: syntax and clashes with other actions (Mod = Ctrl off macOS)
+ok 81 - binding validation: syntax and clashes with other actions (Mod = Ctrl off macOS)
+  ---
+  duration_ms: 1.64518
+  type: 'test'
+  ...
+# Subtest: insert link is gone: no default binding, a saved one is dropped
+ok 82 - insert link is gone: no default binding, a saved one is dropped
+  ---
+  duration_ms: 0.368458
+  type: 'test'
+  ...
+# Subtest: why ranked defaults to Ctrl+R; a saved binding keeps its value
+ok 83 - why ranked defaults to Ctrl+R; a saved binding keeps its value
+  ---
+  duration_ms: 0.154534
+  type: 'test'
+  ...
+# Subtest: bindings with alternatives: split, labelled, validated and bound without clashes
+ok 84 - bindings with alternatives: split, labelled, validated and bound without clashes
+  ---
+  duration_ms: 0.859631
+  type: 'test'
+  ...
+# Subtest: keymap migration: old defaults move to the new ones (Shift+J/K/L/H → Alt, Ctrl+/ → Ctrl+R, prevMatch gains Alt+P)
+ok 85 - keymap migration: old defaults move to the new ones (Shift+J/K/L/H → Alt, Ctrl+/ → Ctrl+R, prevMatch gains Alt+P)
+  ---
+  duration_ms: 0.734662
+  type: 'test'
+  ...
+# Subtest: keymap migration: the old why-ranked default Ctrl+/ becomes Ctrl+R once, unless Ctrl+R is taken
+ok 86 - keymap migration: the old why-ranked default Ctrl+/ becomes Ctrl+R once, unless Ctrl+R is taken
+  ---
+  duration_ms: 0.365293
+  type: 'test'
+  ...
+# Subtest: the default keymap has no clashes on either platform
+ok 87 - the default keymap has no clashes on either platform
+  ---
+  duration_ms: 0.281936
+  type: 'test'
+  ...
+# Subtest: key labels: platform symbols, Shift+/ shows as ?
+ok 88 - key labels: platform symbols, Shift+/ shows as ?
+  ---
+  duration_ms: 0.181825
+  type: 'test'
+  ...
+# Subtest: help overlay: every action once, in its group, with its current binding
+ok 89 - help overlay: every action once, in its group, with its current binding
+  ---
+  duration_ms: 0.569051
+  type: 'test'
+  ...
+# Subtest: help overlay: a Shift+letter binding notes that the capital letter cannot be typed
+ok 90 - help overlay: a Shift+letter binding notes that the capital letter cannot be typed
+  ---
+  duration_ms: 0.488179
+  type: 'test'
+  ...
+# Subtest: fontScale: default 100, clamped to 80–130, phones capped at 120
+ok 91 - fontScale: default 100, clamped to 80–130, phones capped at 120
+  ---
+  duration_ms: 0.2511
+  type: 'test'
+  ...
+# Subtest: packVectors keeps items with a vec of the right length, in order, contiguous
+ok 92 - packVectors keeps items with a vec of the right length, in order, contiguous
+  ---
+  duration_ms: 1.425127
+  type: 'test'
+  ...
+# Subtest: packVectors skips and counts a vec of the wrong length
+ok 93 - packVectors skips and counts a vec of the wrong length
+  ---
+  duration_ms: 0.183838
+  type: 'test'
+  ...
+# Subtest: packVectors errors when no item has a vec of the right length
+ok 94 - packVectors errors when no item has a vec of the right length
+  ---
+  duration_ms: 0.206072
+  type: 'test'
+  ...
+# Subtest: fingerprint is stable for equal content and changes with count, path or hash
+ok 95 - fingerprint is stable for equal content and changes with count, path or hash
+  ---
+  duration_ms: 0.324191
+  type: 'test'
+  ...
+# Subtest: backoff doubles from 1 s and stops at 60 s total
+ok 96 - backoff doubles from 1 s and stops at 60 s total
+  ---
+  duration_ms: 0.351993
+  type: 'test'
+  ...
+# Subtest: embed resolves null within ~1.6 s when embed_batch never settles, warns once, caches nothing
+ok 97 - embed resolves null within ~1.6 s when embed_batch never settles, warns once, caches nothing
+  ---
+  duration_ms: 3006.216242
+  type: 'test'
+  ...
+# Subtest: embed shares one in-flight call per normalized query and caches the vector
+ok 98 - embed shares one in-flight call per normalized query and caches the vector
+  ---
+  duration_ms: 20.091733
+  type: 'test'
+  ...
+# Subtest: a fuzzy row carries the typo pill and class; an exact row does not
+ok 99 - a fuzzy row carries the typo pill and class; an exact row does not
+  ---
+  duration_ms: 1.851122
+  type: 'test'
+  ...
+# Subtest: file kind labels for non-note results
+ok 100 - file kind labels for non-note results
+  ---
+  duration_ms: 0.10572
+  type: 'test'
+  ...
+# Subtest: headings display their link text, or the host for an empty link text
+ok 101 - headings display their link text, or the host for an empty link text
+  ---
+  duration_ms: 0.443602
+  type: 'test'
+  ...
+# Subtest: deep folders keep their first and last two segments
+ok 102 - deep folders keep their first and last two segments
+  ---
+  duration_ms: 0.160653
+  type: 'test'
+  ...
+# Subtest: title ranges map case-insensitively onto the display title
+ok 103 - title ranges map case-insensitively onto the display title
+  ---
+  duration_ms: 0.658406
+  type: 'test'
+  ...
+# Subtest: title ranges follow shifted positions in the display title
+ok 104 - title ranges follow shifted positions in the display title
+  ---
+  duration_ms: 0.610825
+  type: 'test'
+  ...
+# Subtest: title ranges survive diacritics in the display title
+ok 105 - title ranges survive diacritics in the display title
+  ---
+  duration_ms: 0.456892
+  type: 'test'
+  ...
+# Subtest: title ranges survive letters without a decomposition
+ok 106 - title ranges survive letters without a decomposition
+  ---
+  duration_ms: 0.193793
+  type: 'test'
+  ...
+# Subtest: a range not found in the display title is skipped, others kept
+ok 107 - a range not found in the display title is skipped, others kept
+  ---
+  duration_ms: 0.262537
+  type: 'test'
+  ...
+# Subtest: repeated substrings map to successive occurrences
+ok 108 - repeated substrings map to successive occurrences
+  ---
+  duration_ms: 0.363731
+  type: 'test'
+  ...
+# Subtest: bad ranges never throw
+ok 109 - bad ranges never throw
+  ---
+  duration_ms: 0.137468
+  type: 'test'
+  ...
+# Subtest: guard semantic rows carry the score; never embeds with semantic = never
+ok 110 - guard semantic rows carry the score; never embeds with semantic = never
+  ---
+  duration_ms: 0.912892
+  type: 'test'
+  ...
+# Subtest: guard shows lexical candidates at once while the embedding hangs, and appends semantic ones later
+ok 111 - guard shows lexical candidates at once while the embedding hangs, and appends semantic ones later
+  ---
+  duration_ms: 2.657843
+  type: 'test'
+  ...
+# Subtest: guard creates at once without a title/alias candidate, semantic neighbours or not
+ok 112 - guard creates at once without a title/alias candidate, semantic neighbours or not
+  ---
+  duration_ms: 0.406555
+  type: 'test'
+  ...
+# Subtest: why-ranked: tier, per-term hits, non-zero components, total
+ok 113 - why-ranked: tier, per-term hits, non-zero components, total
+  ---
+  duration_ms: 0.256378
+  type: 'test'
+  ...
+# Subtest: why-ranked: multipliers below 1 show as ×
+ok 114 - why-ranked: multipliers below 1 show as ×
+  ---
+  duration_ms: 0.140863
+  type: 'test'
+  ...
+# Subtest: why-ranked: empty without debug info
+ok 115 - why-ranked: empty without debug info
+  ---
+  duration_ms: 0.130878
+  type: 'test'
+  ...
+# Subtest: open all: up to 10 distinct notes, ghosts excluded
+ok 116 - open all: up to 10 distinct notes, ghosts excluded
+  ---
+  duration_ms: 0.428969
+  type: 'test'
+  ...
+# Subtest: start state: resume prefills and forces the preview; null or empty resume is a plain search
+ok 117 - start state: resume prefills and forces the preview; null or empty resume is a plain search
+  ---
+  duration_ms: 0.177179
+  type: 'test'
+  ...
+# Subtest: open all: opens in order, restores focus, closes; a second press while opening is ignored
+ok 118 - open all: opens in order, restores focus, closes; a second press while opening is ignored
+  ---
+  duration_ms: 0.482961
+  type: 'test'
+  ...
+# Subtest: open all: a failing open shows a Notice, restores focus and still closes
+ok 119 - open all: a failing open shows a Notice, restores focus and still closes
+  ---
+  duration_ms: 0.293154
+  type: 'test'
+  ...
+# Subtest: a quick, mostly horizontal swipe left closes; taps, scrolls, right and slow swipes do not
+ok 120 - a quick, mostly horizontal swipe left closes; taps, scrolls, right and slow swipes do not
+  ---
+  duration_ms: 0.124919
+  type: 'test'
+  ...
+# Subtest: a modal key handler runs its action and swallows the event (Ctrl+R never reaches Obsidian reload)
+ok 121 - a modal key handler runs its action and swallows the event (Ctrl+R never reaches Obsidian reload)
+  ---
+  duration_ms: 0.208256
+  type: 'test'
+  ...
+1..121
+# tests 121
+# suites 0
+# pass 121
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3555.889968
