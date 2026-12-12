@@ -71,7 +71,7 @@ the indexer, worker, cache or bridge change).
   ı→i ð→d þ→th` (`fold_letter`); `ui/fold.ts` must mirror any change to it. No `ä→ae`.
 - Optional words (`a an the of to in on i`) never required. Abbreviation groups
   (`oss: open source, open-source software`) merge into the typed term's unit; hits through them
-  are `expanded` (orange in the UI). Languages: built-in `dict/de.txt` + the dictionary note,
+  are `expanded` (orange in the UI). Languages: built-in `dict/es.txt` + the dictionary note (extended fork override),
   only while the Ctrl+L session toggle is on; Ding/general dictionaries were rejected (noise).
 - Filters: `"phrase"`, `#tag`, `path:`, `-word`, `[key]`, `[key:value]`, `type:note|base|canvas|
   drawing`. A tag/key no note has, or an exclusion that leaves nothing, is retried as words.
@@ -182,3 +182,8 @@ setting; 0.2.4 theme-colour contrast pass). Last released: 0.2.4.
 - Worker memory ~164 MB on the 9k-note vault (budget 150), `docs/performance.md`.
 - Reddit/GitHub asks still open: none known. Unreleased after 0.2.4: the review-lint fix
   (`9b7f659`). Several sessions may run at once: check `git status` and `git log` before editing.
+
+
+## Extended fork overrides (v0.2.12)
+
+`Fast Find 10K Extended development Context compacted.md` is the handoff plan for this fork and supersedes upstream-only notes where they conflict. Attachments use the local Python helper (`plugin/extractor/extract.py`), Xberg by default and Docling optionally; extraction cache is `document-cache.sqlite3`. The built-in language expansion is English ↔ Spanish (`dict/es.txt`), not the upstream German dictionary. Windows subprocesses must use UTF-8 (`PYTHONUTF8`, `PYTHONIOENCODING`) and JSONL paths, and Node test roots must use `fileURLToPath(new URL(...))`.

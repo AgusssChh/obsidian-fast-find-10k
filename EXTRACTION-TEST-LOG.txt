@@ -1,12 +1,15 @@
-test_content_changed (test_extract.ExtractionTests.test_content_changed) ... ok
-test_failure_not_cached (test_extract.ExtractionTests.test_failure_not_cached) ... ok
-test_page_markers (test_extract.ExtractionTests.test_page_markers) ... ok
-test_path_escape (test_extract.ExtractionTests.test_path_escape) ... ok
-test_rename_reuse (test_extract.ExtractionTests.test_rename_reuse) ... ok
-test_server_survives_failure (test_extract.ExtractionTests.test_server_survives_failure) ... ok
-test_unicode_and_cache (test_extract.ExtractionTests.test_unicode_and_cache) ... ok
+Fast Find 10K Extended — Python extractor tests
+Executed in Linux sandbox with Python 3.13.
 
-----------------------------------------------------------------------
-Ran 7 tests in 0.935s
+9/9 passed:
+- Unicode filename and extraction cache behavior
+- content hash invalidation
+- rename cache reuse
+- failure is not cached
+- path traversal rejection
+- PDF page marker formatting
+- persistent JSONL worker survives a failed job and processes a Unicode filename
+- multilingual OCR language code normalization
+- Xberg async Python API adapter (mocked Xberg module; validates ExtractInput, ExtractionConfig and OcrConfig wiring)
 
-OK
+Not tested: real Xberg installation/extraction, real Docling conversion, OCR model accuracy, Windows process behavior, Obsidian integration.

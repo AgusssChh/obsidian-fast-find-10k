@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 // EngineClient against a browser-like Worker shim backed by worker_threads.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -38,7 +39,7 @@ class ShimWorker {
 }
 globalThis.Worker = ShimWorker;
 
-const built = await esbuild.build({ entryPoints: ['src/engine-client.ts'], bundle: true, format: 'esm', write: false, absWorkingDir: new URL('..', import.meta.url).pathname });
+const built = await esbuild.build({ entryPoints: ['src/engine-client.ts'], bundle: true, format: 'esm', write: false, absWorkingDir: fileURLToPath(new URL('..', import.meta.url)) });
 const { EngineClient } = await import('data:text/javascript;base64,' + Buffer.from(built.outputFiles[0].text).toString('base64'));
 
 const config = {

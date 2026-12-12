@@ -1,0 +1,52 @@
+# English: Spanish
+hello: hola
+goodbye: adiós, hasta luego
+thank you: gracias
+please: por favor
+water: agua
+food: comida, alimento
+house: casa, hogar
+home: casa, hogar
+book: libro
+school: escuela, colegio
+child: niño, niña
+children: niños, niñas
+friend: amigo, amiga
+family: familia
+work: trabajo
+job: empleo, trabajo
+computer: ordenador, computadora
+phone: teléfono
+car: coche, automóvil, carro
+road: carretera, camino
+city: ciudad
+town: pueblo, ciudad
+country: país
+world: mundo
+time: tiempo
+day: día
+night: noche
+year: año
+week: semana
+month: mes
+new: nuevo, nueva
+old: viejo, antiguo
+big: grande
+small: pequeño, pequeña
+good: bueno, buena
+bad: malo, mala
+fast: rápido, veloz
+slow: lento
+red: rojo, roja
+blue: azul
+green: verde
+black: negro, negra
+white: blanco, blanca
+love: amor, querer
+help: ayuda, ayudar
+find: encontrar, hallar
+search: buscar, búsqueda
+read: leer
+write: escribir
+open: abrir
+close: cerrar

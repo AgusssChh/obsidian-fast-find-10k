@@ -1,10 +1,11 @@
+import { fileURLToPath } from 'node:url';
 // Readable theme colours (src/ui/contrast.ts): parsing, WCAG contrast, and the blend toward the
 // text colour that stops as soon as the target is met (no DOM; applyContrast needs Obsidian).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import esbuild from 'esbuild';
 
-const built = await esbuild.build({ entryPoints: ['src/ui/contrast.ts'], bundle: true, format: 'esm', write: false, absWorkingDir: new URL('..', import.meta.url).pathname });
+const built = await esbuild.build({ entryPoints: ['src/ui/contrast.ts'], bundle: true, format: 'esm', write: false, absWorkingDir: fileURLToPath(new URL('..', import.meta.url)) });
 const { parseColor, contrast, readable, over, onAccent, toCss, TARGET } = await import('data:text/javascript;base64,' + Buffer.from(built.outputFiles[0].text).toString('base64'));
 
 const hex = (s) => parseColor(s);

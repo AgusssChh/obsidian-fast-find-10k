@@ -80,8 +80,8 @@ pub struct Config {
     /// matches every other member (single words as terms, several words as a phrase).
     #[serde(default)]
     pub synonyms: Vec<String>,
-    /// Built-in dictionaries added to the abbreviation groups: `"de"` (English ↔ German word
-    /// pairs, `dict/de.txt`). Unknown names are ignored. Empty by default.
+    /// Built-in dictionaries added to the abbreviation groups: `"es"` (English ↔ Spanish word
+    /// pairs, `dict/es.txt`). Unknown names are ignored. Empty by default.
     #[serde(default)]
     pub languages: Vec<String>,
     /// Cosine floor for semantic neighbours in the `similar_count` pill: the same value the
@@ -95,12 +95,12 @@ pub struct Config {
     pub groups: std::cell::OnceCell<Vec<Vec<Vec<String>>>>,
 }
 
-const DICT_DE: &str = include_str!("../dict/de.txt");
+const DICT_ES: &str = include_str!("../dict/es.txt");
 
-/// The built-in dictionary for a language name (`de`, `german`, `deutsch`).
+/// The built-in dictionary for a language name (`es`, `spanish`, `español`).
 pub fn dictionary(lang: &str) -> Option<&'static str> {
     match lang.trim().to_ascii_lowercase().as_str() {
-        "de" | "german" | "deutsch" => Some(DICT_DE),
+        "es" | "spanish" | "español" => Some(DICT_ES),
         _ => None,
     }
 }

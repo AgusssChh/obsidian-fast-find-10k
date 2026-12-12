@@ -29,7 +29,7 @@ export default class FastFindPlugin extends Plugin {
 	private globsTimer = 0;
 	/** Lines of the dictionary note (settings.dictionaryFile), merged into the abbreviations. */
 	private dictionaryLines: string[] = [];
-	/** Language expansion (German list + dictionary note) for this session; Ctrl+L flips it. */
+	/** Language expansion (Spanish list + dictionary note) for this session; Ctrl+L flips it. */
 	languagesActive = false;
 	private ribbonEl: HTMLElement | null = null;
 

@@ -1,10 +1,15 @@
-# Test report — source preview
+# Test report — v0.2.12 source package
 
 Executed in a Linux sandbox with Node 22.16.0, global TypeScript 5.8.3 and Python 3.13.
 
-- TypeScript transpilation: zero reported syntax/transpile diagnostics; **not semantic type checking**.
-- 121/121 JS tests passed in a temporary offline harness, compiling source to CommonJS using global TypeScript and substituting an esbuild import adapter and minimal Obsidian stubs. Includes Bases scope, cache, indexer, preview, settings, UI helpers, smart connections, and new Chinese query/page/format tests. The original worker-smoke and engine-client suites were not run. See OFFLINE-TEST-LOG.txt. This does not establish actual plugin build compatibility.
-- 7/7 Python tests passed: Unicode extraction, content invalidation, rename reuse, cache-only, failure handling, path confinement, page markers and JSONL worker continuation (some covered in the same test). See EXTRACTION-TEST-LOG.txt.
-- Rust tokenizer/query tests added, not executed. No Rust compiler, wasm-bindgen, actual npm dependencies, Obsidian runtime, Kreuzberg or Docling installed; dependency network access unavailable. Therefore actual WASM integration, provider extraction, OCR accuracy, PDF jumps, symbols UI, build/typecheck, real-vault regression and performance remain unverified.
+- Python extractor: **9/9 tests passed**. Covers Unicode paths, cache invalidation/reuse, path confinement, persistent JSONL worker recovery, multilingual OCR code mapping, and a mocked Xberg async API adapter. See `EXTRACTION-TEST-LOG.txt`.
+- TypeScript syntax/transpilation: **29 source files, zero diagnostics** using global TypeScript `transpileModule`. This is not semantic type checking.
+- JavaScript unit tests: the repository's earlier offline harness recorded 121/121 passing before the latest edits (`OFFLINE-TEST-LOG.txt`). They were not rerun for this package because `npm ci` could not complete in the sandbox; the `esbuild` dependency was unavailable.
+- Rust/WASM: not run. `cargo`/`rustc` are unavailable in this sandbox, so Rust unit tests, WASM compilation and the worker smoke test were not run.
+- Provider/runtime validation: real Xberg and Docling packages, Obsidian runtime, OCR models and a Windows host were unavailable. The Xberg adapter test uses a mock; real extraction and OCR accuracy remain unverified.
 
-Run BUILD-EXTENDED.ps1 on a configured Windows machine for full build and available repository tests. Then use a disposable vault to test all formats, scanned/normal PDFs, mixed Chinese and English, existing Bases navigation, and concurrent extraction while typing. Do not deploy to a production vault until validated.
+The package implements Xberg as the default backend, UTF-8 JSONL configuration and file-path transport, Python UTF-8 environment flags, a persistent extractor worker with progress heartbeats, Docling's per-document timeout and remote services disabled, a fast PDF text-layer path for Docling, and comma-separated multilingual OCR language settings. Spanish search expansion replaces the German dictionary, but the included Spanish vocabulary is a compact starter list rather than the planned ~400 curated pairs.
+
+The Quick Switcher++ `#`, `@`, `$` mode triggers, active-mode badges/footer hints, and granular symbol-type/outline settings from the handoff are **not implemented yet**. Existing selected-note symbol navigation (`Alt+O`), Chinese tokenization, Bases support and the upstream search features are retained in source.
+
+A complete release build is **not verified**: the sandbox lacked Rust and complete npm dependencies. The bundled `plugin/dist/main.js` is a packaging preview with updated extraction protocol/UI strings, but its embedded WASM was not rebuilt here. Run `BUILD-EXTENDED.ps1` on Windows (or `make build && make test` on Linux/macOS with the pinned toolchain) before installing. Then test in a disposable vault with real PDFs, scans, images, Office documents, multilingual filenames, Bases and Smart Connections. Do not overwrite a production installation until those checks pass.

@@ -100,7 +100,7 @@ export interface FastFindSettings {
 	optionalTerms: string[];
 	/** Abbreviation groups, one per line: `oss: open source, open-source software`. */
 	synonyms: string[];
-	/** Built-in dictionaries added to the abbreviation groups: `de` = English ↔ German. */
+	/** Built-in dictionaries added to the abbreviation groups: `es` = English ↔ Spanish. */
 	languages: string[];
 	/** Vault path of a note whose `word: other, words` lines join the abbreviation groups ('' = none). */
 	dictionaryFile: string;
@@ -149,7 +149,7 @@ export const DEFAULT_SETTINGS: FastFindSettings = {
 	documentSearch: false,
 	documentPython: "python",
 	documentHelper: "",
-	documentBackend: "kreuzberg",
+	documentBackend: "xberg",
 	documentOcr: "auto",
 	documentLanguage: "zh",
 	documentTimeout: 180,
@@ -241,7 +241,7 @@ export function mergeSettings(saved: unknown): FastFindSettings {
 	for (const k of Object.keys(DEFAULT_WEIGHTS) as (keyof Weights)[]) {
 		s.weights[k] = clamp(s.weights[k], 0, 150, DEFAULT_WEIGHTS[k], true);
 	}
-	s.documentBackend = oneOf(s.documentBackend, ["kreuzberg", "docling"], d.documentBackend);
+	s.documentBackend = oneOf(s.documentBackend, ["xberg", "docling"], d.documentBackend);
 	s.documentOcr = oneOf(s.documentOcr, ["auto", "off", "force"], d.documentOcr);
 	s.documentTimeout = clamp(s.documentTimeout, 10, 1800, d.documentTimeout, true);
 	s.documentConcurrency = clamp(s.documentConcurrency, 1, 4, d.documentConcurrency, true);
@@ -263,7 +263,7 @@ export function mergeSettings(saved: unknown): FastFindSettings {
 	s.downrankedFolders = [...s.downrankedFolders];
 	s.optionalTerms = [...s.optionalTerms];
 	s.synonyms = [...s.synonyms];
-	s.languages = [...s.languages];
+	s.languages = [...new Set(s.languages.map((language) => language.toLowerCase() === 'de' ? 'es' : language))];
 	return s;
 }
 
@@ -319,7 +319,7 @@ export function settingsToEngineConfig(s: FastFindSettings, extraSynonyms: reado
 		fewThreshold: s.fewThreshold,
 		optionalTerms: [...s.optionalTerms],
 		synonyms: languagesActive ? [...s.synonyms, ...extraSynonyms] : [...s.synonyms],
-		languages: languagesActive ? (s.languages.length > 0 ? [...s.languages] : ['de']) : [],
+		languages: languagesActive ? (s.languages.length > 0 ? [...s.languages] : ['es']) : [],
 		similarMinScore: s.minSimilarity,
 	};
 }

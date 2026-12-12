@@ -63,11 +63,8 @@ export class DocumentExtractor {
 		const path = require('path') as typeof import('path');
 		const root = adapter.getBasePath();
 		const cache = path.join(root, this.app.vault.configDir, 'plugins', 'fast-find', 'document-cache.sqlite3');
-		const args = [this.settings.documentHelper, '--serve', '--root', root, '--cache', cache,
-			'--backend', this.settings.documentBackend, '--ocr', this.settings.documentOcr, '--language', this.settings.documentLanguage,
-			'--threads', String(this.settings.documentThreads), '--max-mb', String(this.settings.documentMaxMB)];
-		if (this.settings.documentCacheOnly) args.push('--cache-only');
-		const child = spawn(this.settings.documentPython || 'python', args, { windowsHide: true, shell: false, stdio: ['pipe','pipe','pipe'] });
+		const args = [this.settings.documentHelper, '--serve'];
+		const child = spawn(this.settings.documentPython || 'python', args, { windowsHide: true, shell: false, stdio: ['pipe','pipe','pipe'], env: { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' } });
 		const slot: WorkerSlot = { child, buffer: '', bytes: 0, stderr: '' };
 		this.workers.add(slot);
 		child.stdout.setEncoding('utf8'); child.stderr.setEncoding('utf8');
@@ -76,6 +73,7 @@ export class DocumentExtractor {
 		child.stdin.on('error', e => this.breakWorker(slot, e, false));
 		child.on('error', e => this.breakWorker(slot, e, false));
 		child.on('close', code => this.breakWorker(slot, new Error(`Extractor exited (${code}): ${slot.stderr}`), false));
+		child.stdin.write(JSON.stringify({ config: { root, cache, backend: this.settings.documentBackend, ocr: this.settings.documentOcr, language: this.settings.documentLanguage, cache_only: this.settings.documentCacheOnly, max_mb: this.settings.documentMaxMB, threads: this.settings.documentThreads, timeout_seconds: this.settings.documentTimeout } }) + '\n');
 		return slot;
 	}
 	private output(slot: WorkerSlot, chunk: string): void {
@@ -83,18 +81,27 @@ export class DocumentExtractor {
 		slot.bytes += Buffer.byteLength(chunk);
 		if (slot.bytes > OUTPUT_LIMIT) return this.breakWorker(slot, new Error('Extracted response exceeds 64 MiB'), false);
 		slot.buffer += chunk;
-		const newline = slot.buffer.indexOf('\n');
-		if (newline < 0) return;
-		const line = slot.buffer.slice(0, newline);
-		const job = slot.job;
-		if (!job || slot.buffer.slice(newline + 1).trim()) return this.breakWorker(slot, new Error('Unexpected extraction protocol response'), false);
-		let result: { text?: unknown; error?: unknown };
-		try { result = JSON.parse(line); if (!result || typeof result !== 'object') throw new Error('Invalid response'); }
-		catch (e) { return this.breakWorker(slot, new Error(String(e)), false); }
-		clearTimeout(slot.timer); slot.job = undefined; slot.buffer = ''; slot.bytes = 0;
-		if (typeof result.text === 'string') { this.failures.delete(job.path); job.resolve(result.text); }
-		else this.reject(job, new Error(typeof result.error === 'string' ? result.error : 'Invalid extraction response'));
-		this.drain();
+		while (true) {
+			const newline = slot.buffer.indexOf('\n');
+			if (newline < 0) return;
+			const line = slot.buffer.slice(0, newline);
+			slot.buffer = slot.buffer.slice(newline + 1);
+			const job = slot.job;
+			if (!job) return this.breakWorker(slot, new Error('Unexpected extraction protocol response'), false);
+			let result: { text?: unknown; error?: unknown; progress?: unknown };
+			try { result = JSON.parse(line); if (!result || typeof result !== 'object') throw new Error('Invalid response'); }
+			catch (e) { return this.breakWorker(slot, new Error(String(e)), false); }
+			if (result.progress === true) {
+				clearTimeout(slot.timer);
+				slot.timer = setTimeout(() => this.breakWorker(slot, new Error('Document extraction timed out'), true), this.settings.documentTimeout * 1000);
+				continue;
+			}
+			clearTimeout(slot.timer); slot.job = undefined; slot.buffer = ''; slot.bytes = 0;
+			if (typeof result.text === 'string') { this.failures.delete(job.path); job.resolve(result.text); }
+			else this.reject(job, new Error(typeof result.error === 'string' ? result.error : 'Invalid extraction response'));
+			this.drain();
+			return;
+		}
 	}
 	private reject(job: Job, error: Error): void { this.failures.set(job.path, error.message); job.reject(error); }
 	private breakWorker(slot: WorkerSlot, error: Error, retry: boolean): void {

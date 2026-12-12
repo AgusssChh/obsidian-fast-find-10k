@@ -311,7 +311,7 @@ export class FastFindModal extends Modal {
 		this.pillLang = pills.createSpan({
 			cls: 'ff10k-pill',
 			text: '+languages',
-			attr: { title: `Also search the German word list and the dictionary note${key(this.plugin.settings.keymap.toggleLanguages)}` },
+			attr: { title: `Also search the Spanish word list and the dictionary note${key(this.plugin.settings.keymap.toggleLanguages)}` },
 		});
 		if (Platform.isMobile) {
 			const pillPreview = pills.createSpan({ cls: 'ff10k-pill', text: 'preview' });

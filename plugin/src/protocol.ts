@@ -33,7 +33,7 @@ export interface EngineConfig {
 	optionalTerms: string[];
 	/** Abbreviation groups, one per line (`oss: open source, open-source software`). */
 	synonyms: string[];
-	/** Built-in dictionaries added to the groups (`de`: English ↔ German). */
+	/** Built-in dictionaries added to the groups (`de`: English ↔ Spanish). */
 	languages: string[];
 	/** Cosine floor for the `N similar` pill: the similar-notes panel's minimum. */
 	similarMinScore: number;

@@ -1,10 +1,11 @@
+import { fileURLToPath } from 'node:url';
 // NoteCache against a stubbed `indexedDB` (Node has none): open failure recovery and the
 // in-memory fallback, and streamAll with a throwing callback or an aborted transaction.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import esbuild from 'esbuild';
 
-const built = await esbuild.build({ entryPoints: ['src/cache.ts'], bundle: true, format: 'esm', write: false, absWorkingDir: new URL('..', import.meta.url).pathname });
+const built = await esbuild.build({ entryPoints: ['src/cache.ts'], bundle: true, format: 'esm', write: false, absWorkingDir: fileURLToPath(new URL('..', import.meta.url)) });
 const { NoteCache, CACHE_SCHEMA } = await import('data:text/javascript;base64,' + Buffer.from(built.outputFiles[0].text).toString('base64'));
 
 /** An IDBRequest stand-in that settles on a later tick. */

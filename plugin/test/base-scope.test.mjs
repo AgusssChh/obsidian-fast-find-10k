@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 // "Search inside a base": reading a base's notes through Obsidian's `base:query` handler.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,7 +16,7 @@ const obsidianStub = {
 };
 
 const built = await esbuild.build({
-	stdin: { contents: "export * from './src/base-scope.ts'; export { TFile } from 'obsidian';", resolveDir: new URL('..', import.meta.url).pathname, loader: 'ts' },
+	stdin: { contents: "export * from './src/base-scope.ts'; export { TFile } from 'obsidian';", resolveDir: fileURLToPath(new URL('..', import.meta.url)), loader: 'ts' },
 	bundle: true,
 	format: 'esm',
 	write: false,

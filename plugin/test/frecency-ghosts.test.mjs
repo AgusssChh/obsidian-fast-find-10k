@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 // Frecency tracking, unresolved-link ghosts and note-name sanitizing, with stubbed `app`/engine/cache.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,7 +16,7 @@ const obsidianStub = {
 };
 
 async function load(entry) {
-	const built = await esbuild.build({ entryPoints: [entry], bundle: true, format: 'esm', write: false, plugins: [obsidianStub], absWorkingDir: new URL('..', import.meta.url).pathname });
+	const built = await esbuild.build({ entryPoints: [entry], bundle: true, format: 'esm', write: false, plugins: [obsidianStub], absWorkingDir: fileURLToPath(new URL('..', import.meta.url)) });
 	return import('data:text/javascript;base64,' + Buffer.from(built.outputFiles[0].text).toString('base64'));
 }
 

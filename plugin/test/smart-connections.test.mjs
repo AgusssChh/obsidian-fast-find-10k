@@ -1,10 +1,11 @@
+import { fileURLToPath } from 'node:url';
 // Pure helpers of the Smart Connections bridge: vector packing, change fingerprint, poll backoff.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import esbuild from 'esbuild';
 
 async function load(entry) {
-	const built = await esbuild.build({ entryPoints: [entry], bundle: true, format: 'esm', write: false, absWorkingDir: new URL('..', import.meta.url).pathname });
+	const built = await esbuild.build({ entryPoints: [entry], bundle: true, format: 'esm', write: false, absWorkingDir: fileURLToPath(new URL('..', import.meta.url)) });
 	return import('data:text/javascript;base64,' + Buffer.from(built.outputFiles[0].text).toString('base64'));
 }
 

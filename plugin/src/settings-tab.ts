@@ -106,9 +106,9 @@ export class FastFindSettingTab extends PluginSettingTab {
 					{ name: 'Document search', desc: 'Enable after configuring the local helper. Reload Obsidian after editing extraction settings.', control: { type: 'toggle', key: 'documentSearch' } },
 					{ name: 'Python executable', desc: 'Absolute path to Python in your extraction environment, or python on PATH.', control: { type: 'text', key: 'documentPython' } },
 					{ name: 'Extractor script', desc: 'Absolute path to extract.py from the source package.', control: { type: 'text', key: 'documentHelper' } },
-					{ name: 'Extraction backend', control: { type: 'dropdown', key: 'documentBackend', options: { kreuzberg: 'Kreuzberg', docling: 'Docling' } } },
+					{ name: 'Extraction backend', control: { type: 'dropdown', key: 'documentBackend', options: { xberg: 'Xberg', docling: 'Docling' } } },
 					{ name: 'OCR policy', control: { type: 'dropdown', key: 'documentOcr', options: { auto: 'Automatic', off: 'Off', force: 'Forced' } } },
-					{ name: 'OCR language', desc: 'OCR language code, e.g. zh or en.', control: { type: 'text', key: 'documentLanguage' } },
+					{ name: 'OCR language', desc: 'OCR language codes, comma-separated (e.g. eng,spa or zh,en).', control: { type: 'text', key: 'documentLanguage' } },
 					{ name: 'Document timeout (seconds)', control: { type: 'slider', key: 'documentTimeout', min: 10, max: 1800, step: 10 } },
 					{ name: 'Parallel extraction workers', desc: 'More workers consume more memory. Reload to apply.', control: { type: 'slider', key: 'documentConcurrency', min: 1, max: 4, step: 1 } },
 					{ name: 'Threads per worker', control: { type: 'slider', key: 'documentThreads', min: 1, max: 8, step: 1 } },
@@ -161,15 +161,15 @@ export class FastFindSettingTab extends PluginSettingTab {
 					},
 					{
 						name: 'Dictionary note',
-						desc: 'Path of a note in this vault (for example "Dictionary.md") whose lines "english: german, german" join the abbreviations above, so the list can be kept in Obsidian. Headings, blank lines and lines without a colon are ignored; list markers are fine. Reloaded when the note is edited.',
+						desc: 'Path of a note in this vault (for example "Dictionary.md") whose lines "english: español, español" join the abbreviations above, so the list can be kept in Obsidian. Headings, blank lines and lines without a colon are ignored; list markers are fine. Reloaded when the note is edited.',
 						aliases: ['translation', 'language'],
 						control: { type: 'text', key: 'dictionaryFile', placeholder: 'Dictionary.md' },
 					},
 					{
-						name: 'German words on at startup (English ↔ German)',
-						desc: 'Language expansion adds a built-in list of about 400 everyday English–German word pairs and the dictionary note to the abbreviations, both directions: school finds Schule and Schulen, Kinder finds children. Umlauts are folded. In the search, Ctrl+L (the "languages" key) switches it on or off for the session; this toggle sets the state at startup. Off by default.',
-						aliases: ['language', 'deutsch', 'translation'],
-						control: { type: 'toggle', key: 'languagesDe' },
+						name: 'Spanish words on at startup (English ↔ Spanish)',
+						desc: 'Language expansion adds a compact built-in English–Spanish starter list and the dictionary note to the abbreviations, both directions: school finds escuela, house finds casa, and casa finds house. Accents are folded. In the search, Ctrl+L (the "languages" key) switches it on or off for the session; this toggle sets the state at startup. Off by default.',
+						aliases: ['language', 'español', 'translation'],
+						control: { type: 'toggle', key: 'languagesEs' },
 					},
 				],
 			},
@@ -269,7 +269,7 @@ export class FastFindSettingTab extends PluginSettingTab {
 
 	/** Declarative controls read through here: dotted keys reach into weights/keymap, lists are one entry per line. */
 	getControlValue(key: string): unknown {
-		if (key === 'languagesDe') return this.s.languages.includes('de');
+		if (key === 'languagesEs') return this.s.languages.includes('es');
 		if (LIST_KEYS.has(key)) return (this.s[key as ListKey] as string[]).join('\n');
 		if (key.startsWith('weights.')) return this.s.weights[key.slice(8) as keyof Weights];
 		if (key.startsWith('keymap.')) return this.s.keymap[key.slice(7) as keyof Keymap];
@@ -277,8 +277,8 @@ export class FastFindSettingTab extends PluginSettingTab {
 	}
 
 	setControlValue(key: string, value: unknown): void {
-		if (key === 'languagesDe') {
-			this.s.languages = value ? [...this.s.languages.filter((l) => l !== 'de'), 'de'] : this.s.languages.filter((l) => l !== 'de');
+		if (key === 'languagesEs') {
+			this.s.languages = value ? [...this.s.languages.filter((l) => l !== 'es'), 'es'] : this.s.languages.filter((l) => l !== 'es');
 			return this.saveRanking();
 		}
 		if (LIST_KEYS.has(key)) {
@@ -414,10 +414,10 @@ export class FastFindSettingTab extends PluginSettingTab {
 		for (const [key, label] of [['documentSearch','Document search'],['documentCacheOnly','Cache only']] as const) {
 			new Setting(el).setName(label).setDesc('Reload Obsidian after changing extraction settings.').addToggle(t => t.setValue(this.s[key]).onChange(v => { this.s[key] = v; this.save(); }));
 		}
-		for (const [key, label] of [['documentPython','Python executable'],['documentHelper','Extractor script (absolute path)'],['documentLanguage','OCR language']] as const) {
+		for (const [key, label] of [['documentPython','Python executable'],['documentHelper','Extractor script (absolute path)'],['documentLanguage','OCR languages (comma-separated)']] as const) {
 			new Setting(el).setName(label).addText(t => t.setValue(this.s[key]).onChange(v => { this.s[key] = v; this.save(); }));
 		}
-		new Setting(el).setName('Extraction backend').addDropdown(d => d.addOption('kreuzberg','Kreuzberg').addOption('docling','Docling').setValue(this.s.documentBackend).onChange(v => { this.s.documentBackend = v; this.save(); }));
+		new Setting(el).setName('Extraction backend').addDropdown(d => d.addOption('xberg','Xberg').addOption('docling','Docling').setValue(this.s.documentBackend).onChange(v => { this.s.documentBackend = v; this.save(); }));
 		new Setting(el).setName('OCR policy').addDropdown(d => d.addOption('auto','Automatic').addOption('off','Off').addOption('force','Forced').setValue(this.s.documentOcr).onChange(v => { this.s.documentOcr = v; this.save(); }));
 		new Setting(el).setName('Document timeout (seconds)').addSlider(t => t.setLimits(10,1800,10).setValue(this.s.documentTimeout).setDynamicTooltip().onChange(v => { this.s.documentTimeout = v; this.save(); }));
 		for (const [key,label,min,max] of [['documentConcurrency','Parallel extraction workers',1,4],['documentThreads','Threads per worker',1,8],['documentMaxMB','Maximum document size (MB)',1,2048]] as const) {
@@ -512,7 +512,7 @@ export class FastFindSettingTab extends PluginSettingTab {
 		new Setting(el)
 			.setName('Dictionary note')
 			.setDesc(
-				'Path of a note in this vault (for example "Dictionary.md") whose lines "english: german, german" join the abbreviations above, so the list can be kept in Obsidian. Headings, blank lines and lines without a colon are ignored; list markers are fine. Reloaded when the note is edited.',
+				'Path of a note in this vault (for example "Dictionary.md") whose lines "english: español, español" join the abbreviations above, so the list can be kept in Obsidian. Headings, blank lines and lines without a colon are ignored; list markers are fine. Reloaded when the note is edited.',
 			)
 			.addText((t) => {
 				t.setPlaceholder('Dictionary.md');
@@ -525,13 +525,13 @@ export class FastFindSettingTab extends PluginSettingTab {
 				});
 			});
 		new Setting(el)
-			.setName('German words on at startup (English ↔ German)')
+			.setName('Spanish words on at startup (English ↔ Spanish)')
 			.setDesc(
-				'Language expansion adds a built-in list of about 400 everyday English–German word pairs and the dictionary note to the abbreviations, both directions: school finds Schule and Schulen, Kinder finds children. Umlauts are folded. In the search, Ctrl+L (the "languages" key) switches it on or off for the session; this toggle sets the state at startup. Off by default.',
+				'Language expansion adds a compact built-in English–Spanish starter list and the dictionary note to the abbreviations, both directions: school finds escuela, house finds casa, and casa finds house. Accents are folded. In the search, Ctrl+L (the "languages" key) switches it on or off for the session; this toggle sets the state at startup. Off by default.',
 			)
 			.addToggle((t) =>
-				t.setValue(this.s.languages.includes('de')).onChange((v) => {
-					this.s.languages = v ? [...this.s.languages.filter((l) => l !== 'de'), 'de'] : this.s.languages.filter((l) => l !== 'de');
+				t.setValue(this.s.languages.includes('es')).onChange((v) => {
+					this.s.languages = v ? [...this.s.languages.filter((l) => l !== 'es'), 'es'] : this.s.languages.filter((l) => l !== 'es');
 					this.saveRanking();
 				}),
 			);

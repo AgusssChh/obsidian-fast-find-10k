@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 // Indexer.isExcluded and the glob helper, with a stubbed `app` (no Obsidian runtime).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,7 +13,7 @@ const obsidianStub = {
 	},
 };
 
-const built = await esbuild.build({ entryPoints: ['src/indexer.ts'], bundle: true, format: 'esm', write: false, plugins: [obsidianStub], absWorkingDir: new URL('..', import.meta.url).pathname });
+const built = await esbuild.build({ entryPoints: ['src/indexer.ts'], bundle: true, format: 'esm', write: false, plugins: [obsidianStub], absWorkingDir: fileURLToPath(new URL('..', import.meta.url)) });
 const { Indexer, globToRegExp } = await import('data:text/javascript;base64,' + Buffer.from(built.outputFiles[0].text).toString('base64'));
 
 const app = { metadataCache: { isUserIgnored: (p) => p.startsWith('Private/') } };

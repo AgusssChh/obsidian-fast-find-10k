@@ -1,10 +1,11 @@
+import { fileURLToPath } from 'node:url';
 // Settings: deep-merge of saved data, engine config mapping, key binding validation, help rows.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import esbuild from 'esbuild';
 
 async function load(entry) {
-	const built = await esbuild.build({ entryPoints: [entry], bundle: true, format: 'esm', write: false, absWorkingDir: new URL('..', import.meta.url).pathname });
+	const built = await esbuild.build({ entryPoints: [entry], bundle: true, format: 'esm', write: false, absWorkingDir: fileURLToPath(new URL('..', import.meta.url)) });
 	return import('data:text/javascript;base64,' + Buffer.from(built.outputFiles[0].text).toString('base64'));
 }
 
@@ -171,19 +172,19 @@ test('dictionary note: default none, lines parsed from markdown, merged into the
 
 test('languages: empty by default, saved list kept, only sent while language expansion is active', () => {
 	assert.deepEqual(DEFAULT_SETTINGS.languages, []);
-	const s = mergeSettings({ languages: ['de'] });
-	assert.deepEqual(s.languages, ['de']);
+	const s = mergeSettings({ languages: ['de'] }); // legacy saved setting migrates to Spanish
+	assert.deepEqual(s.languages, ['es']);
 	assert.deepEqual(mergeSettings({ languages: 'de' }).languages, []);
 	// Inactive (the default session state): no languages, no dictionary-note lines.
 	assert.deepEqual(settingsToEngineConfig(s, ['school: schule']).languages, []);
 	assert.deepEqual(settingsToEngineConfig(s, ['school: schule']).synonyms, []);
-	// Active: the saved list, or the built-in German list when none is saved, plus the note's lines.
+	// Active: the saved list, or the built-in Spanish list when none is saved, plus the note's lines.
 	const c = settingsToEngineConfig(s, ['school: schule'], true);
-	assert.deepEqual(c.languages, ['de']);
+	assert.deepEqual(c.languages, ['es']);
 	assert.deepEqual(c.synonyms, ['school: schule']);
-	assert.deepEqual(settingsToEngineConfig(mergeSettings(null), [], true).languages, ['de']);
+	assert.deepEqual(settingsToEngineConfig(mergeSettings(null), [], true).languages, ['es']);
 	c.languages.push('xx');
-	assert.deepEqual(s.languages, ['de']);
+	assert.deepEqual(s.languages, ['es']);
 	mergeSettings(null).languages.push('y');
 	assert.equal(DEFAULT_SETTINGS.languages.length, 0);
 	assert.equal(DEFAULT_KEYMAP.toggleLanguages, 'Ctrl+L');
