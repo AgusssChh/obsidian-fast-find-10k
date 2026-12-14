@@ -1,29 +1,57 @@
-import { type App, type TFile, FuzzySuggestModal, Notice, type CachedMetadata } from 'obsidian';
-import { open } from '../actions';
+// Symbol navigator of one note (Alt+O): the note's symbols filtered by the `symbolTypes` setting,
+// presented flat or indented by heading level (`symbolOutline`). Canvas notes list their text nodes.
 
-export interface SymbolEntry { kind: string; label: string; line: number; }
-export function symbolsFromCache(cache: CachedMetadata | null): SymbolEntry[] {
-	if (!cache) return [];
-	const entries: SymbolEntry[] = [];
-	for (const h of cache.headings ?? []) entries.push({ kind: `H${h.level}`, label: h.heading, line: h.position.start.line });
-	for (const t of cache.tags ?? []) entries.push({ kind: 'Tag', label: t.tag, line: t.position.start.line });
-	for (const l of cache.links ?? []) entries.push({ kind: 'Link', label: l.original, line: l.position.start.line });
-	for (const e of cache.embeds ?? []) entries.push({ kind: 'Embed', label: e.original, line: e.position.start.line });
-	for (const [id,b] of Object.entries(cache.blocks ?? {})) entries.push({ kind: 'Block', label: `^${id}`, line: b.position.start.line });
-	return entries.sort((a,b) => a.line - b.line || a.kind.localeCompare(b.kind));
+import { type App, type TFile, FuzzySuggestModal, Notice } from 'obsidian';
+import { open } from '../actions';
+import { DEFAULT_SYMBOL_TYPES, type SymbolOutlineSetting, type SymbolTypes } from '../settings';
+import { canvasNodeEntries, outlineDepths, symbolEntries, type SymbolEntry } from './symbol-search';
+
+export { symbolEntries };
+export type { SymbolEntry };
+
+export interface SymbolPickerOptions {
+	types?: SymbolTypes;
+	outline?: SymbolOutlineSetting;
+	onChosen?: () => void;
 }
 
 export class SymbolPicker extends FuzzySuggestModal<SymbolEntry> {
-	private items: SymbolEntry[];
-	constructor(app: App, private file: TFile, private onChosen?: () => void) {
+	private items: SymbolEntry[] = [];
+	private types: SymbolTypes;
+	constructor(app: App, private file: TFile, private options: SymbolPickerOptions = {}) {
 		super(app);
-		this.items = symbolsFromCache(app.metadataCache.getFileCache(file));
+		this.types = { ...DEFAULT_SYMBOL_TYPES, ...(options.types ?? {}) };
 		this.setPlaceholder(`Symbols in ${file.basename}`);
+		if (file.extension === 'canvas') {
+			void this.loadCanvas();
+		} else {
+			this.items = this.arrange(symbolEntries(app.metadataCache.getFileCache(file), this.types));
+		}
 	}
+
+	private async loadCanvas(): Promise<void> {
+		if (!this.types.canvasNodes) return;
+		try {
+			this.items = canvasNodeEntries(JSON.parse(await this.app.vault.read(this.file)));
+			// the canvas read settles after the modal opened: refresh the list with the loaded nodes
+			this.inputEl?.dispatchEvent(new Event('input'));
+		} catch (e) {
+			new Notice(`Fast Find 10K: could not read ${this.file.path} (${String(e)})`);
+		}
+	}
+
+	/** Outline mode indents each symbol by its heading nesting depth (the label carries the indent
+	 * since the suggestion row is plain text). */
+	private arrange(entries: SymbolEntry[]): SymbolEntry[] {
+		if (this.options.outline !== 'outline') return entries;
+		const depths = outlineDepths(entries);
+		return entries.map((e, i) => ({ ...e, label: `${'  '.repeat(depths[i])}${e.label}` }));
+	}
+
 	getItems(): SymbolEntry[] { return this.items; }
-	getItemText(item: SymbolEntry): string { return `${item.kind} · ${item.label} · line ${item.line + 1}`; }
+	getItemText(item: SymbolEntry): string { return `${item.kind} · ${item.label.trim()} · line ${item.line + 1}`; }
 	onChooseItem(item: SymbolEntry, evt: MouseEvent | KeyboardEvent): void {
-		this.onChosen?.();
+		this.options.onChosen?.();
 		void open(this.app, { path: this.file.path, line: item.line, heading: null }, evt.ctrlKey || evt.metaKey ? 'tab' : 'same').catch(e => new Notice(String(e)));
 	}
 }

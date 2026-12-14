@@ -263,6 +263,107 @@ test('a quick, mostly horizontal swipe left closes; taps, scrolls, right and slo
 	assert.equal(isCloseSwipe(-120, 0, 900), false); // slow drag
 });
 
+// --- symbol search helpers ---
+const { parseSymbolTrigger, symbolEntries, headingEntries, canvasNodeEntries, filterSymbols, outlineDepths, symbolHits } = await load('src/ui/symbol-search.ts');
+
+const pos = (line) => ({ start: { line, col: 0 }, end: { line, col: 1 } });
+const cache = {
+	headings: [
+		{ heading: 'Intro', level: 1, position: pos(0) },
+		{ heading: 'Setup', level: 2, position: pos(2) },
+	],
+	tags: [{ tag: '#project', position: pos(3) }],
+	links: [
+		{ link: 'Other', original: '[[Other]]', position: pos(4) },
+		{ link: 'Other#Part', original: '[[Other#Part]]', position: pos(5) },
+	],
+	embeds: [{ link: 'Pic', original: '![[Pic]]', position: pos(6) }],
+	blocks: { abc: { id: 'abc', position: pos(7) } },
+};
+
+test('symbol triggers: longest configured trigger wins, empty disables, plain query is null', () => {
+	assert.deepEqual(parseSymbolTrigger('#title'), { mode: 'headings', trigger: '#', term: 'title' });
+	assert.deepEqual(parseSymbolTrigger('@all'), { mode: 'selectedNote', trigger: '@', term: 'all' });
+	assert.deepEqual(parseSymbolTrigger('$'), { mode: 'activeEditor', trigger: '$', term: '' });
+	assert.equal(parseSymbolTrigger('title'), null);
+	const overlap = { headings: '#', selectedNote: '##', activeEditor: '$' };
+	assert.deepEqual(parseSymbolTrigger('##x', overlap), { mode: 'selectedNote', trigger: '##', term: 'x' });
+	assert.equal(parseSymbolTrigger('##x', { headings: '', selectedNote: '', activeEditor: '' }), null);
+	assert.equal(parseSymbolTrigger('', overlap), null);
+});
+
+test('symbolEntries: kinds in line order, types filtered, link subpaths not doubled', () => {
+	const all = symbolEntries(cache);
+	assert.deepEqual(all.map((e) => e.kind), ['H1', 'H2', 'Tag', 'Link', 'Subpath', 'Embed', 'Block']);
+	assert.deepEqual(all.map((e) => e.line), [0, 2, 3, 4, 5, 6, 7]);
+	const noSub = symbolEntries(cache, { headings: true, tags: true, links: true, embeds: false, blocks: false, canvasNodes: false, linkSubpaths: false });
+	assert.deepEqual(noSub.map((e) => e.kind), ['H1', 'H2', 'Tag', 'Link', 'Link']);
+	const headings = symbolEntries(cache, { headings: true, tags: false, links: false, embeds: false, blocks: false, canvasNodes: false, linkSubpaths: false });
+	assert.deepEqual(headings.map((e) => e.label), ['Intro', 'Setup']);
+	assert.deepEqual(symbolEntries(null), []);
+});
+
+test('headingEntries and canvasNodeEntries', () => {
+	assert.deepEqual(headingEntries(cache).map((e) => [e.kind, e.label, e.level]), [['H1', 'Intro', 1], ['H2', 'Setup', 2]]);
+	assert.deepEqual(headingEntries(cache, { headings: false }).length, 0);
+	const canvas = { nodes: [{ type: 'text', text: '\n  Hello  \nworld' }, { type: 'file', file: 'x.png' }, { type: 'text', text: '   ' }, { type: 'text', text: 'Second' }] };
+	assert.deepEqual(canvasNodeEntries(canvas), [
+		{ kind: 'Canvas', label: 'Hello', line: 0 },
+		{ kind: 'Canvas', label: 'Second', line: 3 },
+	]);
+	assert.deepEqual(canvasNodeEntries({}), []);
+	assert.deepEqual(canvasNodeEntries(null), []);
+});
+
+test('filterSymbols ranks prefix, then substring, then subsequence, folding case and accents', () => {
+	const entries = [
+		{ kind: 'H1', label: 'Other setup', line: 0 },
+		{ kind: 'H1', label: 'Setup guide', line: 1 },
+		{ kind: 'H1', label: 'Café', line: 2 },
+		{ kind: 'H1', label: 'SxTxP', line: 3 },
+	];
+	assert.deepEqual(filterSymbols(entries, 'setup').map((e) => e.label), ['Setup guide', 'Other setup']);
+	assert.deepEqual(filterSymbols(entries, 'cafe').map((e) => e.label), ['Café']);
+	assert.deepEqual(filterSymbols(entries, 'sxt').map((e) => e.label), ['SxTxP']);
+	assert.deepEqual(filterSymbols([entries[3], entries[2]], 'stp').map((e) => e.label), ['SxTxP']);
+	assert.equal(filterSymbols(entries, '').length, 4);
+	assert.deepEqual(filterSymbols(entries, 'zzz'), []);
+});
+
+test('outlineDepths: heading nesting and symbols under the open heading', () => {
+	const entries = [
+		{ kind: 'H1', label: 'A', line: 0, level: 1 },
+		{ kind: 'H2', label: 'B', line: 1, level: 2 },
+		{ kind: 'Tag', label: '#t', line: 2 },
+		{ kind: 'H3', label: 'C', line: 3, level: 3 },
+		{ kind: 'H2', label: 'D', line: 4, level: 2 },
+		{ kind: 'H1', label: 'E', line: 5, level: 1 },
+	];
+	assert.deepEqual(outlineDepths(entries), [0, 1, 2, 2, 1, 0]);
+});
+
+test('symbolHits: matching rows per section with symbol kind and outline depth', () => {
+	const sections = [
+		{ file: { path: 'a.md', title: 'A' }, entries: symbolEntries(cache) },
+		{ file: { path: 'b.md', title: 'B' }, entries: [{ kind: 'H1', label: 'Intro', line: 0, level: 1 }, { kind: 'H2', label: 'Alpha', line: 1, level: 2 }] },
+	];
+	const flat = symbolHits(sections, 'in');
+	assert.deepEqual(flat.map((h) => [h.path, h.title, h.symbolKind, h.symbolDepth, h.line]), [
+		['a.md', 'Intro', 'H1', 0, 0],
+		['b.md', 'Intro', 'H1', 0, 0],
+	]);
+	assert.deepEqual(flat[0].titleRanges, [[0, 2]]);
+	assert.equal(flat[0].badge, 'H1');
+	const outline = symbolHits(sections, 'alpha', 'outline');
+	assert.equal(outline.length, 1);
+	assert.equal(outline[0].path, 'b.md');
+	assert.equal(outline[0].symbolDepth, 1);
+	assert.equal(outline[0].badge, 'H2');
+	const tag = symbolHits(sections, 'project');
+	assert.equal(tag[0].badge, 'Tag');
+	assert.deepEqual(symbolHits(sections, 'nomatch'), []);
+});
+
 const { swallowKey } = await load('src/ui/modal.ts');
 
 test('a modal key handler runs its action and swallows the event (Ctrl+R never reaches Obsidian reload)', () => {

@@ -6,9 +6,9 @@ import type { NoteCache, NoteRow } from './cache';
 import type { EngineClient } from './engine-client';
 import type { DocInput } from './protocol';
 import { debugLog } from './debug';
-import type { FastFindSettings } from './settings';
+import { DEFAULT_FORMAT_INDEXING, type FastFindSettings, type FormatIndexing } from './settings';
 import type { DocumentExtractor } from './documents';
-import { isDocument } from './document-formats';
+import { formatKind, isDocument } from './document-formats';
 
 export interface IndexStatus {
 	/** Docs in the engine (from its latest `upserted` reply). */
@@ -78,14 +78,17 @@ export class Indexer {
 	private attachmentGeneration = 0;
 	readonly documentFailures = new Map<string, string>();
 
+	private formats: FormatIndexing;
+
 	constructor(
 		private readonly app: App,
 		private readonly engine: EngineClient,
 		private readonly cache: NoteCache,
-		settings: Pick<FastFindSettings, 'ignoredGlobs'>,
+		settings: Pick<FastFindSettings, 'ignoredGlobs' | 'indexFormats'>,
 		private readonly documents?: DocumentExtractor,
 	) {
 		this.globs = settings.ignoredGlobs.map(globToRegExp);
+		this.formats = { ...(settings.indexFormats ?? DEFAULT_FORMAT_INDEXING) };
 	}
 
 	/** Replaces the ignored globs; takes effect for the index on the next `rebuild()`. */
@@ -93,7 +96,13 @@ export class Indexer {
 		this.globs = globs.map(globToRegExp);
 	}
 
+	/** Replaces the formats that enter the index; takes effect for the index on the next `rebuild()`. */
+	setIndexFormats(formats: FormatIndexing): void {
+		this.formats = { ...formats };
+	}
+
 	isExcluded(path: string): boolean {
+		if (!this.formats[formatKind(path)]) return true;
 		const mc = this.app.metadataCache as unknown as MetadataCacheWithIgnore;
 		if (this.documents?.enabled && isDocument(path)) {
 			return path.startsWith('.') || path.includes('/.') || mc.isUserIgnored(path) || this.globs.some((g) => g.test(path));

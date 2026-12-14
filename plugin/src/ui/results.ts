@@ -1,6 +1,7 @@
 // Result rows of the search modal: tier group labels and one row per hit.
 
 import type { Hit } from '../protocol';
+import { FORMAT_ICONS, FORMAT_LABELS, formatKind } from '../document-formats';
 import { fold, unfoldRange } from './fold';
 
 export const TIER_LABELS: Record<number, string> = {
@@ -93,21 +94,34 @@ export function renderRow(el: HTMLElement, hit: Hit, selected: boolean, showSimi
 	el.toggleClass('ff10k-ghost', hit.isGhost);
 	el.toggleClass('is-expanded', hit.expanded);
 	el.toggleClass('is-fuzzy', hit.fuzzy);
+	el.toggleClass('is-symbol', !!hit.symbolKind);
 	const notes = [
 		hit.expanded ? 'matched through an abbreviation or language word' : '',
 		hit.fuzzy ? 'a word matched only with a typo (Ctrl+R shows the quality; Settings → Ranking sets the floor)' : '',
 	].filter(Boolean);
 	el.setAttr('title', notes.length > 0 ? `${hit.path}\n${notes.join('\n')}` : hit.path);
 	const main = el.createDiv({ cls: 'ff10k-row-main' });
+	if (hit.symbolKind && hit.symbolDepth) main.addClass(`ff10k-depth-${Math.min(hit.symbolDepth, 6)}`);
 
-	// semantic rows (tier 5) show their cosine as Smart Connections does
-	const badge = hit.isGhost ? 'link' : hit.tier === 5 ? hit.score.toFixed(2) : hit.badge === 'Property' ? 'prop' : hit.badge.toLowerCase();
+	// semantic rows (tier 5) show their cosine as Smart Connections does; symbol rows their kind
+	const badge = hit.isGhost ? 'link'
+		: hit.symbolKind ? hit.symbolKind.toLowerCase()
+		: hit.tier === 5 ? hit.score.toFixed(2)
+		: hit.badge === 'Property' ? 'prop'
+		: hit.badge.toLowerCase();
 	main.createSpan({ cls: `ff10k-badge ff10k-badge-t${Math.min(hit.tier, 5)}`, text: badge });
 
 	const title = main.createSpan({ cls: 'ff10k-title' });
 	appendHighlighted(title, hit.title, mapTitleRanges(hit.title, hit.titleNorm, hit.titleRanges));
 	const kind = hit.isGhost ? '' : fileKind(hit.path);
-	if (kind) main.createSpan({ cls: 'ff10k-kind', text: kind });
+	if (kind) {
+		const format = formatKind(hit.path);
+		main.createSpan({
+			cls: `ff10k-kind ff10k-kind-${format}`,
+			text: `${FORMAT_ICONS[format]} ${kind}`,
+			attr: { title: FORMAT_LABELS[format] },
+		});
+	}
 
 	if (hit.isGhost) {
 		main.createSpan({ cls: 'ff10k-context', text: `not created · linked from ${hit.ghostRefs} notes` });

@@ -52,8 +52,11 @@ export default class FastFindPlugin extends Plugin {
 		this.addSettingTab(new FastFindSettingTab(this.app, this));
 		this.addCommand({ id: 'symbols-active', name: 'Navigate symbols in active note', callback: () => {
 			const file = this.app.workspace.getActiveFile();
-			if (file?.extension === 'md') new SymbolPicker(this.app, file).open();
-			else new Notice('Fast Find 10K: open a Markdown note first');
+			if (file && (file.extension === 'md' || file.extension === 'canvas')) {
+				new SymbolPicker(this.app, file, { types: this.settings.symbolTypes, outline: this.settings.symbolOutline }).open();
+			} else {
+				new Notice('Fast Find 10K: open a Markdown note or canvas first');
+			}
 		} });
 		this.addCommand({ id: 'documents-pause', name: 'Pause document extraction', callback: () => this.documents?.setPaused(true) });
 		this.addCommand({ id: 'documents-resume', name: 'Resume document extraction', callback: () => this.documents?.setPaused(false) });
@@ -137,6 +140,7 @@ export default class FastFindPlugin extends Plugin {
 			await this.ready;
 			this.documents?.setPaused(false);
 			this.indexer?.setIgnoredGlobs(this.settings.ignoredGlobs);
+			this.indexer?.setIndexFormats(this.settings.indexFormats);
 			new Notice('Fast Find 10K: rebuilding the index…');
 			await this.indexer?.rebuild();
 			new Notice(`Fast Find 10K: rebuilt, ${this.indexer?.status.indexed ?? 0} docs`);

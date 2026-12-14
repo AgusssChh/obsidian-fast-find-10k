@@ -28,6 +28,8 @@ export interface EngineConfig {
 	partial: PartialMode;
 	downrankedFolders: string[];
 	downrankFactor: number;
+	/** Per-format score multipliers, keyed like `FileKind` (1 = neutral). */
+	formatWeights?: { note: number; base: number; canvas: number; drawing: number; pdf: number; image: number; office: number; other: number };
 	fewThreshold: number;
 	/** Query words never required, only scored when they hit (compared normalized). */
 	optionalTerms: string[];
@@ -85,6 +87,10 @@ export interface Hit {
 	/** Some typed word matched only with a typo: the row sorts after exact/prefix rows of its tier and shows the `fuzzy` pill. */
 	fuzzy: boolean;
 	debug?: DebugInfo | null;
+	/** Symbol-mode rows only (built in the UI, never sent by the engine): the symbol kind shown
+	 * as the row's badge (`H2`, `Tag`, `Canvas`, …) and its outline depth. */
+	symbolKind?: string;
+	symbolDepth?: number;
 }
 
 export interface SearchResponse {

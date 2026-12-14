@@ -242,6 +242,35 @@
 	overflow: hidden;
 }
 
+/* symbol rows (search symbol modes and the outline setting): one indent step per heading depth */
+.ff10k-row.is-symbol .ff10k-title {
+	color: var(--text-normal);
+}
+
+.ff10k-row-main.ff10k-depth-1 {
+	padding-left: 1.25em;
+}
+
+.ff10k-row-main.ff10k-depth-2 {
+	padding-left: 2.5em;
+}
+
+.ff10k-row-main.ff10k-depth-3 {
+	padding-left: 3.75em;
+}
+
+.ff10k-row-main.ff10k-depth-4 {
+	padding-left: 5em;
+}
+
+.ff10k-row-main.ff10k-depth-5 {
+	padding-left: 6.25em;
+}
+
+.ff10k-row-main.ff10k-depth-6 {
+	padding-left: 7.5em;
+}
+
 .ff10k-badge,
 .ff10k-similar-badge {
 	flex: 0 0 auto;

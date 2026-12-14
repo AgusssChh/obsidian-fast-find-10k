@@ -2,6 +2,7 @@
 // The settings tab is in settings-tab.ts.
 
 import { validateBinding } from './keys';
+import { FORMAT_KINDS, type FormatKind } from './document-formats';
 import type { EngineConfig, PartialMode, Weights } from './protocol';
 
 export type FuzzySetting = 'off' | 'normal' | 'loose';
@@ -10,6 +11,8 @@ export type SemanticSetting = 'always' | 'auto' | 'onDemand' | 'never';
 export type KeyHintsSetting = 'desktop' | 'always' | 'never';
 /** Where the similar-notes panel (and the `N similar` pill) is shown. */
 export type SimilarPanelSetting = 'always' | 'desktop' | 'never';
+/** Symbol list presentation: flat, or indented by heading level. */
+export type SymbolOutlineSetting = 'flat' | 'outline';
 
 /** Modal key bindings as `Mod+Alt+Enter` style strings (`Mod` = Cmd on macOS, Ctrl elsewhere). */
 export interface Keymap {
@@ -37,6 +40,8 @@ export interface Keymap {
 	prevMatch: string;
 	toggleMatchesOnly: string;
 	symbols: string;
+	findInFile: string;
+	openBackground: string;
 }
 
 export const DEFAULT_KEYMAP: Keymap = {
@@ -72,6 +77,10 @@ export const DEFAULT_KEYMAP: Keymap = {
 	prevMatch: 'Alt+Shift+N | Alt+P',
 	toggleMatchesOnly: 'Ctrl+M',
 	symbols: 'Alt+O',
+	// open the selected note and its editor find bar (Alt keeps letters typable)
+	findInFile: 'Alt+F',
+	// open the selected note in a new tab without closing the search (Alt+Enter never opens a split)
+	openBackground: 'Alt+Enter',
 };
 
 export interface FastFindSettings {
@@ -90,6 +99,16 @@ export interface FastFindSettings {
 	ignoredGlobs: string[];
 	downrankedFolders: string[];
 	downrankFactor: number;
+	/** Per-format score multipliers: 1 = neutral, below 1 downranks, above 1 boosts. */
+	formatWeights: FormatWeights;
+	/** Which file formats enter the index. Turning one off excludes it until rebuilt. */
+	indexFormats: FormatIndexing;
+	/** Which symbol kinds the symbol pickers list. */
+	symbolTypes: SymbolTypes;
+	/** Characters that open each symbol mode at the start of the search query. */
+	symbolTriggers: SymbolTriggers;
+	/** Flat symbol list or indented by heading level. */
+	symbolOutline: SymbolOutlineSetting;
 	weights: Weights;
 	fuzzy: FuzzySetting;
 	/** Floor on a fuzzy hit's quality (what Ctrl+R prints as `fuzzy 0.62`); rows below it are dropped. */
@@ -131,6 +150,85 @@ export interface FastFindSettings {
 	lastQuery: string;
 }
 
+export interface FormatWeights {
+	note: number;
+	base: number;
+	canvas: number;
+	drawing: number;
+	pdf: number;
+	image: number;
+	office: number;
+	other: number;
+}
+
+export const DEFAULT_FORMAT_WEIGHTS: FormatWeights = {
+	note: 1,
+	base: 1,
+	canvas: 1,
+	drawing: 1,
+	pdf: 1,
+	image: 1,
+	office: 1,
+	other: 1,
+};
+
+export type FormatIndexing = Record<FormatKind, boolean>;
+
+export const DEFAULT_FORMAT_INDEXING: FormatIndexing = {
+	note: true,
+	base: true,
+	canvas: true,
+	drawing: true,
+	pdf: true,
+	image: true,
+	office: true,
+	other: true,
+};
+
+export interface SymbolTypes {
+	headings: boolean;
+	tags: boolean;
+	links: boolean;
+	embeds: boolean;
+	blocks: boolean;
+	canvasNodes: boolean;
+	/** `[[Note#Heading]]` / `[[Note#^block]]` links (link subpaths) as symbols too. */
+	linkSubpaths: boolean;
+}
+
+export const DEFAULT_SYMBOL_TYPES: SymbolTypes = {
+	headings: true,
+	tags: true,
+	links: true,
+	embeds: true,
+	blocks: true,
+	canvasNodes: true,
+	linkSubpaths: true,
+};
+
+/** One-character triggers for the symbol modes; '' disables that mode's trigger. */
+export interface SymbolTriggers {
+	/** `#` — headings across the vault. */
+	headings: string;
+	/** `@` — symbols in the selected note. */
+	selectedNote: string;
+	/** `$` — symbols in the active editor. */
+	activeEditor: string;
+}
+
+export const SYMBOL_OUTLINE_VALUES: readonly SymbolOutlineSetting[] = ['flat', 'outline'];
+
+/** A trigger is its first non-whitespace character; '' stays '' (trigger disabled). */
+export function sanitizeTrigger(value: string): string {
+	return value.trim().slice(0, 1);
+}
+
+export const DEFAULT_SYMBOL_TRIGGERS: SymbolTriggers = {
+	headings: '#',
+	selectedNote: '@',
+	activeEditor: '$',
+};
+
 export const DEFAULT_WEIGHTS: Weights = {
 	title: 100,
 	alias: 90,
@@ -160,6 +258,11 @@ export const DEFAULT_SETTINGS: FastFindSettings = {
 	ignoredGlobs: [],
 	downrankedFolders: [],
 	downrankFactor: 0.3,
+	formatWeights: { ...DEFAULT_FORMAT_WEIGHTS },
+	indexFormats: { ...DEFAULT_FORMAT_INDEXING },
+	symbolTypes: { ...DEFAULT_SYMBOL_TYPES },
+	symbolTriggers: { ...DEFAULT_SYMBOL_TRIGGERS },
+	symbolOutline: 'flat',
 	weights: { ...DEFAULT_WEIGHTS },
 	fuzzy: 'normal',
 	fuzzyMinScore: 0.58,
@@ -241,6 +344,19 @@ export function mergeSettings(saved: unknown): FastFindSettings {
 	for (const k of Object.keys(DEFAULT_WEIGHTS) as (keyof Weights)[]) {
 		s.weights[k] = clamp(s.weights[k], 0, 150, DEFAULT_WEIGHTS[k], true);
 	}
+	s.formatWeights = pick(DEFAULT_FORMAT_WEIGHTS, src.formatWeights);
+	for (const k of Object.keys(DEFAULT_FORMAT_WEIGHTS) as (keyof FormatWeights)[]) {
+		s.formatWeights[k] = clamp(s.formatWeights[k], 0, 3, DEFAULT_FORMAT_WEIGHTS[k]);
+	}
+	s.indexFormats = pick(DEFAULT_FORMAT_INDEXING, src.indexFormats);
+	s.symbolTypes = pick(DEFAULT_SYMBOL_TYPES, src.symbolTypes);
+	s.symbolTriggers = pick(DEFAULT_SYMBOL_TRIGGERS, src.symbolTriggers);
+	s.symbolTriggers = {
+		headings: sanitizeTrigger(s.symbolTriggers.headings),
+		selectedNote: sanitizeTrigger(s.symbolTriggers.selectedNote),
+		activeEditor: sanitizeTrigger(s.symbolTriggers.activeEditor),
+	};
+	s.symbolOutline = oneOf(s.symbolOutline, SYMBOL_OUTLINE_VALUES, d.symbolOutline);
 	s.documentBackend = oneOf(s.documentBackend, ["xberg", "docling"], d.documentBackend);
 	s.documentOcr = oneOf(s.documentOcr, ["auto", "off", "force"], d.documentOcr);
 	s.documentTimeout = clamp(s.documentTimeout, 10, 1800, d.documentTimeout, true);
@@ -316,6 +432,7 @@ export function settingsToEngineConfig(s: FastFindSettings, extraSynonyms: reado
 		partial: s.partial,
 		downrankedFolders: [...s.downrankedFolders],
 		downrankFactor: s.downrankFactor,
+		formatWeights: { ...s.formatWeights },
 		fewThreshold: s.fewThreshold,
 		optionalTerms: [...s.optionalTerms],
 		synonyms: languagesActive ? [...s.synonyms, ...extraSynonyms] : [...s.synonyms],

@@ -1,9 +1,10 @@
 {
 	"id": "fast-find-fork",
 	"name": "Fast Find",
-	"version": "0.2.13",
+	"version": "0.3.0",
 	"minAppVersion": "1.5.7",
-	"description": "Fast fuzzy search for large vaults with Bases, Chinese tokenization, and optional local document extraction.",
-	"author": "Agussch",
+	"description": "Fast fuzzy search for large vaults with Bases, Chinese tokenization, format controls, and optional local document extraction.",
+	"author": "AgusssChh",
+	"authorUrl": "https://github.com/AgusssChh/obsidian-fast-find-10k",
 	"isDesktopOnly": false
 }

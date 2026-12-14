@@ -9,7 +9,7 @@ async function load(entry) {
 	return import('data:text/javascript;base64,' + Buffer.from(built.outputFiles[0].text).toString('base64'));
 }
 
-const { mergeSettings, settingsToEngineConfig, migrateKeymap, parseDictionaryLines, fontScaleFactor, DEFAULT_SETTINGS, DEFAULT_KEYMAP } = await load('src/settings.ts');
+const { mergeSettings, settingsToEngineConfig, migrateKeymap, parseDictionaryLines, sanitizeTrigger, fontScaleFactor, DEFAULT_SETTINGS, DEFAULT_KEYMAP } = await load('src/settings.ts');
 const { parseKeySpec, validateBinding, keyLabel, conflicts, splitSpecs } = await load('src/keys.ts');
 const { helpGroups, helpNotes } = await load('src/ui/help.ts');
 
@@ -31,6 +31,28 @@ test('merge: enum values outside their allowed set fall back to the default', ()
 	assert.equal(s.semantic, 'always');
 	const ok = mergeSettings({ fuzzy: 'off', partial: 'never', semantic: 'onDemand' });
 	assert.deepEqual([ok.fuzzy, ok.partial, ok.semantic], ['off', 'never', 'onDemand']);
+});
+
+test('merge: format indexing, symbol types/triggers/outline merge with defaults and sanitize triggers', () => {
+	assert.deepEqual(DEFAULT_SETTINGS.indexFormats, { note: true, base: true, canvas: true, drawing: true, pdf: true, image: true, office: true, other: true });
+	assert.deepEqual(DEFAULT_SETTINGS.symbolTypes, { headings: true, tags: true, links: true, embeds: true, blocks: true, canvasNodes: true, linkSubpaths: true });
+	assert.deepEqual(DEFAULT_SETTINGS.symbolTriggers, { headings: '#', selectedNote: '@', activeEditor: '$' });
+	assert.equal(DEFAULT_SETTINGS.symbolOutline, 'flat');
+	const s = mergeSettings({
+		indexFormats: { pdf: false },
+		symbolTypes: { tags: false },
+		symbolTriggers: { headings: '  !extra', selectedNote: '', activeEditor: 5 },
+		symbolOutline: 'outline',
+	});
+	assert.equal(s.indexFormats.pdf, false);
+	assert.equal(s.indexFormats.note, true);
+	assert.equal(s.symbolTypes.tags, false);
+	assert.equal(s.symbolTypes.headings, true);
+	assert.deepEqual(s.symbolTriggers, { headings: '!', selectedNote: '', activeEditor: '$' });
+	assert.equal(s.symbolOutline, 'outline');
+	assert.equal(mergeSettings({ symbolOutline: 'bogus' }).symbolOutline, 'flat');
+	assert.equal(sanitizeTrigger(' @@ '), '@');
+	assert.equal(sanitizeTrigger('   '), '');
 });
 
 test('merge: weights are clamped to integers 0-150', () => {
@@ -80,6 +102,22 @@ test('merge: downrankFactor is clamped to 0-1', () => {
 	assert.equal(mergeSettings({ downrankFactor: 3 }).downrankFactor, 1);
 	assert.equal(mergeSettings({ downrankFactor: 0.5 }).downrankFactor, 0.5);
 	assert.equal(mergeSettings({ downrankFactor: NaN }).downrankFactor, 0.3);
+});
+
+test('merge: format weights default to 1, clamp to 0-3 and are sent to the engine as a copy', () => {
+	const base = mergeSettings(null);
+	assert.deepEqual(base.formatWeights, { note: 1, base: 1, canvas: 1, drawing: 1, pdf: 1, image: 1, office: 1, other: 1 });
+	const s = mergeSettings({ formatWeights: { pdf: 0.2, image: 9, note: -1, office: NaN, bogus: 2 } });
+	assert.equal(s.formatWeights.pdf, 0.2);
+	assert.equal(s.formatWeights.image, 3);
+	assert.equal(s.formatWeights.note, 0);
+	assert.equal(s.formatWeights.office, 1);
+	assert.equal('bogus' in s.formatWeights, false);
+	const c = settingsToEngineConfig(s);
+	assert.equal(c.formatWeights.pdf, 0.2);
+	c.formatWeights.pdf = 1;
+	assert.equal(s.formatWeights.pdf, 0.2);
+	assert.deepEqual(DEFAULT_SETTINGS.formatWeights, base.formatWeights);
 });
 
 test('merge: a hand-edited data.json always maps to an engine config the engine accepts', () => {

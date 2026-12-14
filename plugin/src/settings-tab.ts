@@ -7,7 +7,7 @@ import { type App, Notice, Platform, PluginSettingTab, requireApiVersion, Settin
 import { validateBinding } from './keys';
 import type FastFindPlugin from './main';
 import type { PartialMode, Weights } from './protocol';
-import { DEFAULT_KEYMAP, DEFAULT_WEIGHTS, fontScaleFactor, type FuzzySetting, type KeyHintsSetting, type Keymap, type SemanticSetting, type SimilarPanelSetting } from './settings';
+import { DEFAULT_FORMAT_INDEXING, DEFAULT_FORMAT_WEIGHTS, DEFAULT_KEYMAP, DEFAULT_SYMBOL_TYPES, DEFAULT_SYMBOL_TRIGGERS, DEFAULT_WEIGHTS, fontScaleFactor, sanitizeTrigger, type FormatIndexing, type FormatWeights, type FuzzySetting, type KeyHintsSetting, type Keymap, type SemanticSetting, type SimilarPanelSetting, type SymbolOutlineSetting, type SymbolTypes, type SymbolTriggers } from './settings';
 import { helpGroups } from './ui/help';
 
 const WEIGHT_NAMES: Record<keyof Weights, string> = {
@@ -21,6 +21,33 @@ const WEIGHT_NAMES: Record<keyof Weights, string> = {
 	path: 'Path segment',
 	body: 'Body',
 	property: 'Property (frontmatter)',
+};
+
+const FORMAT_NAMES: Record<keyof FormatWeights, string> = {
+	note: 'Notes',
+	base: 'Bases',
+	canvas: 'Canvas',
+	drawing: 'Excalidraw drawings',
+	pdf: 'PDF',
+	image: 'Images',
+	office: 'Office documents',
+	other: 'Other attachments',
+};
+
+const SYMBOL_TYPE_NAMES: Record<keyof SymbolTypes, string> = {
+	headings: 'Headings',
+	tags: 'Tags',
+	links: 'Links',
+	embeds: 'Embeds',
+	blocks: 'Block references',
+	canvasNodes: 'Canvas nodes',
+	linkSubpaths: 'Link subpaths ([[Note#Heading]])',
+};
+
+const TRIGGER_NAMES: Record<keyof SymbolTriggers, string> = {
+	headings: 'Headings trigger (vault)',
+	selectedNote: 'Selected-note trigger',
+	activeEditor: 'Active-editor trigger',
 };
 
 const lines = (v: string) =>
@@ -55,6 +82,7 @@ export class FastFindSettingTab extends PluginSettingTab {
 		const { containerEl } = this;
 		containerEl.empty();
 		this.indexing(containerEl);
+		this.symbols(containerEl);
 		this.documents(containerEl);
 		this.ranking(containerEl);
 		this.semantic(containerEl);
@@ -85,6 +113,21 @@ export class FastFindSettingTab extends PluginSettingTab {
 				validate: (v: string) => validateBinding(this.s.keymap, action, v.trim(), Platform.isMacOS) ?? undefined,
 			},
 		}));
+		const formatIndexing: SettingDefinition[] = (Object.keys(DEFAULT_FORMAT_INDEXING) as (keyof FormatIndexing)[]).map((kind) => ({
+			name: `Index ${FORMAT_NAMES[kind]}`,
+			desc: 'Untick to leave this file type out of the search index. Rebuilds 1 s after the change.',
+			control: { type: 'toggle', key: `indexFormats.${kind}` },
+		}));
+		const symbolTypes: SettingDefinition[] = (Object.keys(DEFAULT_SYMBOL_TYPES) as (keyof SymbolTypes)[]).map((kind) => ({
+			name: SYMBOL_TYPE_NAMES[kind],
+			desc: 'Listed by the symbol picker (Alt+O) and the symbol modes of the search.',
+			control: { type: 'toggle', key: `symbolTypes.${kind}` },
+		}));
+		const symbolTriggers: SettingDefinition[] = (Object.keys(DEFAULT_SYMBOL_TRIGGERS) as (keyof SymbolTriggers)[]).map((mode) => ({
+			name: TRIGGER_NAMES[mode],
+			desc: `Query prefix that opens this symbol mode (${mode === 'headings' ? 'all headings in the vault' : mode === 'selectedNote' ? 'symbols in the selected note' : 'symbols in the active note'}). One character; empty disables it.`,
+			control: { type: 'text', key: `symbolTriggers.${mode}` },
+		}));
 		return [
 			{
 				type: 'group',
@@ -96,7 +139,21 @@ export class FastFindSettingTab extends PluginSettingTab {
 						control: { type: 'textarea', key: 'ignoredGlobs' },
 					},
 					{ name: 'Downranked folders', desc: 'One per line. Notes in these folders score × 0.3.', control: { type: 'textarea', key: 'downrankedFolders' } },
+					...formatIndexing,
 					{ name: 'Rebuild index', desc: 'Drops the note cache and re-reads every note.', action: () => void this.plugin.rebuildIndex() },
+				],
+			},
+			{
+				type: 'group',
+				heading: 'Symbols',
+				items: [
+					...symbolTypes,
+					...symbolTriggers,
+					{
+						name: 'Symbol outline',
+						desc: 'Flat list, or headings indented by level in the symbol picker and search symbol modes.',
+						control: { type: 'dropdown', key: 'symbolOutline', options: { flat: 'Flat list', outline: 'Indented outline' } },
+					},
 				],
 			},
 			{
@@ -123,6 +180,21 @@ export class FastFindSettingTab extends PluginSettingTab {
 				items: [
 					{ name: 'Chinese word splitting', desc: 'Use Chromium ICU word segmentation for unquoted Chinese queries. Quote a phrase to require contiguous characters. No CodeMirror plugin required.', control: { type: 'toggle', key: 'chineseWordSplit' } },
 					...weights,
+					...(Object.keys(DEFAULT_FORMAT_WEIGHTS) as (keyof FormatWeights)[]).map((k) => ({
+						name: `${FORMAT_NAMES[k]} format weight`,
+						desc: 'Score multiplier: 1 = neutral, below 1 downranks, above 1 boosts.',
+						control: { type: 'slider' as const, key: `formatWeights.${k}`, min: 0, max: 3, step: 0.1 },
+					})),
+					{
+						name: 'Reset format weights',
+						desc: 'Back to neutral (1) for every format.',
+						searchable: false,
+						action: () => {
+							this.s.formatWeights = { ...DEFAULT_FORMAT_WEIGHTS };
+							this.saveRanking();
+							this.update();
+						},
+					},
 					{
 						name: 'Reset weights',
 						desc: 'Back to the defaults.',
@@ -272,7 +344,11 @@ export class FastFindSettingTab extends PluginSettingTab {
 		if (key === 'languagesEs') return this.s.languages.includes('es');
 		if (LIST_KEYS.has(key)) return (this.s[key as ListKey] as string[]).join('\n');
 		if (key.startsWith('weights.')) return this.s.weights[key.slice(8) as keyof Weights];
+		if (key.startsWith('formatWeights.')) return this.s.formatWeights[key.slice(14) as keyof FormatWeights];
 		if (key.startsWith('keymap.')) return this.s.keymap[key.slice(7) as keyof Keymap];
+		if (key.startsWith('indexFormats.')) return this.s.indexFormats[key.slice(13) as keyof FormatIndexing];
+		if (key.startsWith('symbolTypes.')) return this.s.symbolTypes[key.slice(12) as keyof SymbolTypes];
+		if (key.startsWith('symbolTriggers.')) return this.s.symbolTriggers[key.slice(15) as keyof SymbolTriggers];
 		return (this.s as unknown as Record<string, unknown>)[key];
 	}
 
@@ -293,6 +369,24 @@ export class FastFindSettingTab extends PluginSettingTab {
 			const n = Number(value);
 			this.s.weights[key.slice(8) as keyof Weights] = Number.isFinite(n) ? Math.min(150, Math.max(0, Math.round(n))) : 0;
 			return this.saveRanking();
+		}
+		if (key.startsWith('formatWeights.')) {
+			const n = Number(value);
+			this.s.formatWeights[key.slice(14) as keyof FormatWeights] = Number.isFinite(n) ? Math.min(3, Math.max(0, n)) : 1;
+			return this.saveRanking();
+		}
+		if (key.startsWith('indexFormats.')) {
+			this.s.indexFormats[key.slice(13) as keyof FormatIndexing] = Boolean(value);
+			this.save();
+			return this.plugin.scheduleIgnoredRebuild();
+		}
+		if (key.startsWith('symbolTypes.')) {
+			this.s.symbolTypes[key.slice(12) as keyof SymbolTypes] = Boolean(value);
+			return this.save();
+		}
+		if (key.startsWith('symbolTriggers.')) {
+			this.s.symbolTriggers[key.slice(15) as keyof SymbolTriggers] = sanitizeTrigger(String(value ?? ''));
+			return this.save();
 		}
 		if (key.startsWith('keymap.')) {
 			this.s.keymap[key.slice(7) as keyof Keymap] = String(value ?? '').trim();
@@ -403,10 +497,62 @@ export class FastFindSettingTab extends PluginSettingTab {
 					this.saveRanking();
 				}),
 			);
+		for (const k of Object.keys(DEFAULT_FORMAT_INDEXING) as (keyof FormatIndexing)[]) {
+			new Setting(el)
+				.setName(`Index ${FORMAT_NAMES[k]}`)
+				.setDesc('Untick to leave this file type out of the search index. Rebuilds 1 s after the change.')
+				.addToggle((t) =>
+					t.setValue(this.s.indexFormats[k]).onChange((v) => {
+						this.s.indexFormats[k] = v;
+						this.save();
+						this.plugin.scheduleIgnoredRebuild();
+					}),
+				);
+		}
 		new Setting(el)
 			.setName('Rebuild index')
 			.setDesc('Drops the note cache and re-reads every note.')
 			.addButton((b) => b.setButtonText('Rebuild index').onClick(() => void this.plugin.rebuildIndex()));
+	}
+
+	private symbols(el: HTMLElement): void {
+		new Setting(el).setName('Symbols').setHeading();
+		for (const k of Object.keys(DEFAULT_SYMBOL_TYPES) as (keyof SymbolTypes)[]) {
+			new Setting(el)
+				.setName(SYMBOL_TYPE_NAMES[k])
+				.setDesc('Listed by the symbol picker (Alt+O) and the symbol modes of the search.')
+				.addToggle((t) =>
+					t.setValue(this.s.symbolTypes[k]).onChange((v) => {
+						this.s.symbolTypes[k] = v;
+						this.save();
+					}),
+				);
+		}
+		for (const k of Object.keys(DEFAULT_SYMBOL_TRIGGERS) as (keyof SymbolTriggers)[]) {
+			new Setting(el)
+				.setName(TRIGGER_NAMES[k])
+				.setDesc(
+					`Query prefix that opens this symbol mode (${k === 'headings' ? 'all headings in the vault' : k === 'selectedNote' ? 'symbols in the selected note' : 'symbols in the active note'}). One character; empty disables it.`,
+				)
+				.addText((t) => {
+					t.setPlaceholder(DEFAULT_SYMBOL_TRIGGERS[k]).setValue(this.s.symbolTriggers[k]).onChange((v) => {
+						this.s.symbolTriggers[k] = sanitizeTrigger(v);
+						this.save();
+					});
+				});
+		}
+		new Setting(el)
+			.setName('Symbol outline')
+			.setDesc('Flat list, or headings indented by level in the symbol picker and search symbol modes.')
+			.addDropdown((d) =>
+				d
+					.addOptions({ flat: 'Flat list', outline: 'Indented outline' })
+					.setValue(this.s.symbolOutline)
+					.onChange((v) => {
+						this.s.symbolOutline = v as SymbolOutlineSetting;
+						this.save();
+					}),
+			);
 	}
 
 	private documents(el: HTMLElement): void {
@@ -447,6 +593,28 @@ export class FastFindSettingTab extends PluginSettingTab {
 		new Setting(el).addButton((b) =>
 			b.setButtonText('Reset weights').onClick(() => {
 				this.s.weights = { ...DEFAULT_WEIGHTS };
+				this.saveRanking();
+				this.legacyDisplay();
+			}),
+		);
+		for (const k of Object.keys(DEFAULT_FORMAT_WEIGHTS) as (keyof FormatWeights)[]) {
+			new Setting(el)
+				.setName(`${FORMAT_NAMES[k]} format weight`)
+				.setDesc('Score multiplier: 1 = neutral, below 1 downranks, above 1 boosts.')
+				.addSlider((sl) =>
+					sl
+						.setLimits(0, 3, 0.1)
+						.setValue(this.s.formatWeights[k])
+						.setDynamicTooltip()
+						.onChange((v) => {
+							this.s.formatWeights[k] = v;
+							this.saveRanking();
+						}),
+				);
+		}
+		new Setting(el).addButton((b) =>
+			b.setButtonText('Reset format weights').onClick(() => {
+				this.s.formatWeights = { ...DEFAULT_FORMAT_WEIGHTS };
 				this.saveRanking();
 				this.legacyDisplay();
 			}),

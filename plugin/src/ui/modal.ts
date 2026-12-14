@@ -1,7 +1,7 @@
 // The search modal: query input, tiered results, data-driven keys, open/create actions,
 // help overlay.
 
-import { type App, Component, type EventRef, MarkdownRenderer, Modal, Notice, Platform, Scope, TFile, type WorkspaceLeaf } from 'obsidian';
+import { type App, Component, type EventRef, MarkdownRenderer, MarkdownView, Modal, Notice, Platform, Scope, TFile, type WorkspaceLeaf } from 'obsidian';
 import { createGhostNote, createNote, ghostNotePath, open, type OpenWhere, sanitizeName } from '../actions';
 import type FastFindPlugin from '../main';
 import { debugLog } from '../debug';
@@ -17,6 +17,7 @@ import { Preview, queryTerms } from './preview';
 import { renderHelp } from './help';
 import { NamePromptModal } from './name-prompt';
 import { SymbolPicker } from './symbols';
+import { canvasNodeEntries, headingEntries, parseSymbolTrigger, symbolEntries, symbolHits, type SymbolMode, type SymbolSection, type TriggerMatch } from './symbol-search';
 import { pageAtLine } from '../document-page';
 import { segmentChineseQuery } from '../chinese';
 import { fileKind, renderRow, renderTierLabel } from './results';
@@ -441,6 +442,8 @@ export class FastFindModal extends Modal {
 			openAll: () => void this.openAll(),
 			toggleLanguages: () => this.toggleLanguages(),
 			clearQuery: () => this.clearQuery(),
+			findInFile: () => void this.findInFile(),
+			openBackground: () => void this.openBackground(),
 		};
 		const bind = (spec: string, fn: () => void) => {
 			for (const part of splitSpecs(spec)) {
@@ -491,6 +494,8 @@ export class FastFindModal extends Modal {
 		const query = this.inputEl.value;
 		this.state.query = query;
 		const id = ++this.seq;
+		const trigger = parseSymbolTrigger(query, this.plugin.settings.symbolTriggers);
+		if (trigger) return this.runSymbolSearch(trigger, id);
 		const engine = this.plugin.engine;
 		if (!engine) {
 			this.engineDead('disposed');
@@ -510,6 +515,60 @@ export class FastFindModal extends Modal {
 				if (err !== 'stale') this.engineDead(err);
 			},
 		);
+	}
+
+	/** Symbol mode: the query opens with a configured trigger (`#` vault headings, `@` the
+	 * selected note, `$` the active editor). Never calls the engine; rows are built in the UI. */
+	private async runSymbolSearch(trigger: TriggerMatch, id: number): Promise<void> {
+		const query = this.state.query;
+		const sections = await this.symbolSections(trigger.mode);
+		if (this.closed || id !== this.seq || query !== this.inputEl.value) return;
+		const total = sections.reduce((n, s) => n + s.entries.length, 0);
+		const hits = symbolHits(sections, trigger.term, this.plugin.settings.symbolOutline).slice(0, LIMIT);
+		this.render({ hits, totalDocs: total, candidates: total, elapsedUs: 0 });
+	}
+
+	/** The symbol source of a mode, filtered by `symbolTypes`: vault headings, the note of the
+	 * selected result (falling back to the active note), or the active editor's note. */
+	private async symbolSections(mode: SymbolMode): Promise<SymbolSection[]> {
+		const { metadataCache, vault } = this.app;
+		const types = this.plugin.settings.symbolTypes;
+		const section = (file: TFile, entries: SymbolSection['entries']): SymbolSection => ({
+			file: { path: file.path, title: file.basename },
+			entries,
+		});
+		if (mode === 'headings') {
+			if (!types.headings) return [];
+			const out: SymbolSection[] = [];
+			for (const file of vault.getMarkdownFiles()) {
+				const entries = headingEntries(metadataCache.getFileCache(file), types);
+				if (entries.length) out.push(section(file, entries));
+			}
+			return out;
+		}
+		const file = mode === 'selectedNote' ? this.symbolTargetFile() : this.app.workspace.getActiveFile();
+		if (!file) return [];
+		if (file.extension === 'canvas') {
+			if (!types.canvasNodes) return [];
+			try {
+				const entries = canvasNodeEntries(JSON.parse(await vault.cachedRead(file)));
+				return entries.length ? [section(file, entries)] : [];
+			} catch {
+				return [];
+			}
+		}
+		const entries = symbolEntries(metadataCache.getFileCache(file), types);
+		return entries.length ? [section(file, entries)] : [];
+	}
+
+	/** `@`: the note of the selected result when it is a Markdown note or canvas, else the active note. */
+	private symbolTargetFile(): TFile | null {
+		const hit = this.state.hits[this.state.selected];
+		if (hit && !hit.isGhost) {
+			const file = this.app.vault.getFileByPath(hit.path);
+			if (file && (file.extension === 'md' || file.extension === 'canvas')) return file;
+		}
+		return this.app.workspace.getActiveFile();
 	}
 
 	private engineDead(err: unknown): void {
@@ -564,6 +623,7 @@ export class FastFindModal extends Modal {
 		const full = this.state.hits.filter((h) => h.tier >= 1 && h.tier <= 3).length;
 		// `always`: a query embedding costs a few ms, so the tier is appended for every query
 		const auto = settings.semantic === 'always' || (settings.semantic === 'auto' && full < settings.fewThreshold);
+		if (parseSymbolTrigger(query, settings.symbolTriggers)) return; // symbol mode never adds semantic rows
 		if (this.semanticShown || !query.trim() || settings.semantic === 'never' || !(forced || auto)) return;
 		if (!settings.useSmartConnections || !bridge?.available() || !bridge.hasVectors() || !engine) return;
 		const gen = this.renderSeq;
@@ -768,7 +828,9 @@ export class FastFindModal extends Modal {
 			this.similar.clear();
 			return;
 		}
-		void this.preview.show(engine, hit, queryTerms(segmentChineseQuery(this.state.query, this.plugin.settings.chineseWordSplit), this.plugin.settings.optionalTerms));
+		const trigger = parseSymbolTrigger(this.state.query, this.plugin.settings.symbolTriggers);
+		const term = trigger ? trigger.term : this.state.query;
+		void this.preview.show(engine, hit, queryTerms(segmentChineseQuery(term, this.plugin.settings.chineseWordSplit), this.plugin.settings.optionalTerms));
 		if (this.similarOn()) void this.similar.show(engine, hit, this.plugin.settings.minSimilarity, this.plugin.bridge?.hasVectors() ?? false);
 		else this.similar.clear();
 	}
@@ -855,7 +917,11 @@ export class FastFindModal extends Modal {
 		const hit = this.state.hits[this.state.selected];
 		const file = hit && !hit.isGhost ? this.app.vault.getFileByPath(hit.path) : null;
 		if (!file || file.extension !== 'md') return void new Notice('Fast Find 10K: select a Markdown note');
-		new SymbolPicker(this.app, file, () => this.close()).open();
+		new SymbolPicker(this.app, file, {
+			types: this.plugin.settings.symbolTypes,
+			outline: this.plugin.settings.symbolOutline,
+			onChosen: () => this.close(),
+		}).open();
 	}
 
 	private async openSelected(where: OpenWhere): Promise<void> {
@@ -870,6 +936,35 @@ export class FastFindModal extends Modal {
 		}
 		const file = await open(this.app, hit, where, page);
 		if (file) this.close();
+	}
+
+	/** Open the selected note in the same leaf and then its editor find bar. */
+	private async findInFile(): Promise<void> {
+		const hit = this.state.hits[this.state.selected];
+		if (!hit || hit.isGhost) return;
+		this.noteOpen(hit.path);
+		const file = await open(this.app, hit, 'same');
+		if (!file) return;
+		this.close();
+		window.setTimeout(() => {
+			if (!this.app.workspace.getActiveViewOfType(MarkdownView)) return;
+			const commands = (this.app as unknown as { commands?: { executeCommandById(id: string): boolean } }).commands;
+			commands?.executeCommandById('editor:open-search');
+		}, 0);
+	}
+
+	/** Open the selected note in a new tab without activating it; the search stays open. */
+	private async openBackground(): Promise<void> {
+		const hit = this.state.hits[this.state.selected];
+		if (!hit || hit.isGhost) return;
+		const file = this.app.vault.getAbstractFileByPath(hit.path);
+		if (!(file instanceof TFile)) {
+			new Notice(`Fast Find 10K: note not found (${hit.path})`);
+			return;
+		}
+		this.noteOpen(hit.path);
+		const leaf = this.app.workspace.getLeaf('tab');
+		await leaf.openFile(file, { active: false });
 	}
 
 	/** Shift+Enter: the selected ghost's link target, else the query. With the guard on and

@@ -84,6 +84,9 @@ pub struct Config {
     /// pairs, `dict/es.txt`). Unknown names are ignored. Empty by default.
     #[serde(default)]
     pub languages: Vec<String>,
+    /// Per-format score multiplier (1.0 = neutral, below 1 downranks, above 1 boosts).
+    #[serde(default)]
+    pub format_weights: FormatWeights,
     /// Cosine floor for semantic neighbours in the `similar_count` pill: the same value the
     /// similar-notes panel uses, so the pill says how many rows the panel will show.
     #[serde(default = "default_similar_min_score")]
@@ -93,6 +96,69 @@ pub struct Config {
     #[serde(skip)]
     #[doc(hidden)]
     pub groups: std::cell::OnceCell<Vec<Vec<Vec<String>>>>,
+}
+
+/// Per-format score multipliers, keyed by `FileKind`. 1.0 leaves a format unchanged; lower values
+/// downrank it in the results, higher values boost it. Non-finite values count as 1.0.
+#[derive(Clone, Serialize, Deserialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct FormatWeights {
+    #[serde(default = "default_format_weight")]
+    pub note: f32,
+    #[serde(default = "default_format_weight")]
+    pub base: f32,
+    #[serde(default = "default_format_weight")]
+    pub canvas: f32,
+    #[serde(default = "default_format_weight")]
+    pub drawing: f32,
+    #[serde(default = "default_format_weight")]
+    pub pdf: f32,
+    #[serde(default = "default_format_weight")]
+    pub image: f32,
+    #[serde(default = "default_format_weight")]
+    pub office: f32,
+    #[serde(default = "default_format_weight")]
+    pub other: f32,
+}
+
+fn default_format_weight() -> f32 {
+    1.0
+}
+
+impl Default for FormatWeights {
+    fn default() -> Self {
+        FormatWeights {
+            note: 1.0,
+            base: 1.0,
+            canvas: 1.0,
+            drawing: 1.0,
+            pdf: 1.0,
+            image: 1.0,
+            office: 1.0,
+            other: 1.0,
+        }
+    }
+}
+
+impl FormatWeights {
+    /// The multiplier for a file kind; anything non-finite or negative is treated as neutral.
+    pub fn of(&self, kind: FileKind) -> f32 {
+        let w = match kind {
+            FileKind::Note => self.note,
+            FileKind::Base => self.base,
+            FileKind::Canvas => self.canvas,
+            FileKind::Drawing => self.drawing,
+            FileKind::Pdf => self.pdf,
+            FileKind::Image => self.image,
+            FileKind::Office => self.office,
+            FileKind::Other => self.other,
+        };
+        if w.is_finite() && w >= 0.0 {
+            w
+        } else {
+            1.0
+        }
+    }
 }
 
 const DICT_ES: &str = include_str!("../dict/es.txt");
@@ -136,6 +202,7 @@ impl Default for Config {
             optional_terms: default_optional_terms(),
             synonyms: Vec::new(),
             languages: Vec::new(),
+            format_weights: FormatWeights::default(),
             similar_min_score: default_similar_min_score(),
             groups: std::cell::OnceCell::new(),
         }
@@ -301,21 +368,82 @@ type Member = Vec<String>;
 
 /// Abbreviation lines parsed: groups of at least two members. Members are split on `,`, `:` and
 /// `=`, so `oss: open source, open-source software` and `oss, open source` read the same.
-/// Blank lines and `#` comments are skipped.
+/// Blank lines and `#` comments are skipped. Groups sharing a single-word member are merged
+/// transitively (`a: b` + `b: c` ⇒ `a`, `b`, `c` are one group), so dictionaries chain, e.g.
+/// Spanish ↔ English and English ↔ Chinese together give Spanish ↔ Chinese.
 fn synonym_groups<'a>(lines: impl Iterator<Item = &'a str>) -> Vec<Vec<Member>> {
-    lines
+    let raw: Vec<Vec<Member>> = lines
         .filter(|l| !l.trim_start().starts_with('#'))
         .map(|line| {
             let mut members: Vec<Member> = line
                 .split([',', ':', '='])
-                .map(|m| m.split(is_whitespace_like).filter_map(|w| tokenize_query_term(w).into_iter().next()).collect::<Member>())
+                .map(|m| {
+                    m.split(is_whitespace_like)
+                        .flat_map(|w| {
+                            let mut ts = tokenize_query_term(w);
+                            // A run of Han characters is one term per character: keep every
+                            // character; other words keep their full compound token only.
+                            if w.chars().any(is_han) {
+                                ts
+                            } else {
+                                ts.drain(..).take(1).collect()
+                            }
+                        })
+                        .collect::<Member>()
+                })
                 .filter(|m| !m.is_empty())
                 .collect();
-            members.dedup();
+            let mut seen: Vec<Member> = Vec::new();
+            members.retain(|m| if seen.contains(m) { false } else { seen.push(m.clone()); true });
             members
         })
         .filter(|g| g.len() >= 2)
-        .collect()
+        .collect();
+    // Union-find over groups: two groups join when they share a single-word member.
+    let n = raw.len();
+    let mut parent: Vec<usize> = (0..n).collect();
+    fn find(parent: &mut [usize], mut x: usize) -> usize {
+        while parent[x] != x {
+            parent[x] = parent[parent[x]];
+            x = parent[x];
+        }
+        x
+    }
+    let mut owner: HashMap<&str, usize> = HashMap::new();
+    for (i, g) in raw.iter().enumerate() {
+        for m in g.iter().filter(|m| m.len() == 1) {
+            match owner.get(m[0].as_str()) {
+                Some(&j) => {
+                    let (a, b) = (find(&mut parent, i), find(&mut parent, j));
+                    if a != b {
+                        parent[a] = b;
+                    }
+                }
+                None => {
+                    owner.insert(m[0].as_str(), i);
+                }
+            }
+        }
+    }
+    let mut order: Vec<usize> = Vec::new();
+    let mut merged: Vec<Vec<Member>> = Vec::new();
+    for i in 0..n {
+        let root = find(&mut parent, i);
+        match order.iter().position(|&r| r == root) {
+            Some(k) => {
+                for m in &raw[i] {
+                    if !merged[k].contains(m) {
+                        merged[k].push(m.clone());
+                    }
+                }
+            }
+            None => {
+                order.push(root);
+                merged.push(raw[i].clone());
+            }
+        }
+    }
+    merged
 }
 
 /// The other members of every group that lists the term's full compound as a single word.
@@ -833,6 +961,7 @@ fn score<'a>(
     if downranked(index.path_norm(id).unwrap_or(""), folders) {
         penalty *= cfg.downrank_factor;
     }
+    penalty *= cfg.format_weights.of(FileKind::of_path(&doc.path));
     if doc.word_count < SHORT_NOTE_WORDS && !exact_title {
         penalty *= SHORT_NOTE_FACTOR;
     }
@@ -1198,5 +1327,61 @@ fn page_hit(index: &Index, s: &Scored, units: &[Unit], cfg: &Config, opts: &Sear
         expanded,
         fuzzy: s.fuzzy,
         debug,
+    }
+}
+
+#[cfg(test)]
+mod extended_tests {
+    use super::*;
+
+    #[test]
+    fn synonyms_chain_transitively_through_shared_single_words() {
+        let groups = synonym_groups(
+            [
+                "house: casa",
+                "casa: 房子",
+                "unrelated: other",
+                "# comment: ignored, me",
+            ]
+            .into_iter(),
+        );
+        assert_eq!(groups.len(), 2, "{groups:?}");
+        let chain = groups.iter().find(|g| g.iter().any(|m| m == &vec!["house".to_string()])).unwrap();
+        let members: Vec<&Vec<String>> = chain.iter().collect();
+        assert_eq!(members, vec![
+            &vec!["house".to_string()],
+            &vec!["casa".to_string()],
+            &vec!["房".to_string(), "子".to_string()],
+        ]);
+        let q = Query::parse("house");
+        let alts = alternatives(&groups, &q.terms[0]);
+        assert!(alts.iter().any(|m| *m == &vec!["casa".to_string()]));
+        assert!(alts.iter().any(|m| *m == &vec!["房".to_string(), "子".to_string()]));
+    }
+
+    #[test]
+    fn multi_word_members_survive_tokenization() {
+        let groups = synonym_groups(["oss: open source, open-source software"].into_iter());
+        assert_eq!(groups.len(), 1);
+        assert!(groups[0].iter().any(|m| m == &vec!["open".to_string(), "source".to_string()]));
+    }
+
+    #[test]
+    fn format_weights_map_kinds_and_guard_bad_values() {
+        let w = FormatWeights { pdf: 0.2, image: 1.5, note: f32::NAN, base: -1.0, ..FormatWeights::default() };
+        assert_eq!(w.of(FileKind::Pdf), 0.2);
+        assert_eq!(w.of(FileKind::Image), 1.5);
+        assert_eq!(w.of(FileKind::Note), 1.0);
+        assert_eq!(w.of(FileKind::Base), 1.0);
+        assert_eq!(w.of(FileKind::Canvas), 1.0);
+        assert_eq!(Config::default().format_weights.of(FileKind::Office), 1.0);
+    }
+
+    #[test]
+    fn format_weights_deserialize_with_missing_fields_and_rename_camel_case() {
+        let w: FormatWeights = serde_json::from_str(r#"{"pdf":0.25,"office":2}"#).unwrap();
+        assert_eq!(w.pdf, 0.25);
+        assert_eq!(w.office, 2.0);
+        assert_eq!(w.note, 1.0);
     }
 }
